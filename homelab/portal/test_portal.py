@@ -130,6 +130,27 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(page.status_code, 200)
         self.assertEqual(page.headers["Cache-Control"], "no-store")
 
+    def test_portrait_lace_and_legacy_conversion(self):
+        self.authorize()
+        self.post("/admin/upload", {"photo": (image_bytes("red", (200, 400)), "portrait.png")})
+        portrait = self.catalogue()["photos"][0]["id"]
+        path = portal.DATA_DIR / f"{portrait}.png"
+        with Image.open(path) as image:
+            expected = image.copy()
+        self.assertEqual(expected.getpixel((160, 120)), (255, 0, 0))
+        self.assertNotEqual(expected.getpixel((0, 120)), (0, 0, 0))
+        legacy = Image.new("RGB", (320, 240))
+        legacy.paste("red", (100, 0, 220, 240))
+        legacy.save(path)
+        runner = portal.app.test_cli_runner()
+        result = runner.invoke(args=["restyle-portraits"])
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertIn("Updated 1", result.output)
+        with Image.open(path) as image:
+            self.assertEqual(image.tobytes(), expected.tobytes())
+        self.assertEqual(path.read_bytes(), (portal.DATA_DIR / "current.png").read_bytes())
+        self.assertIn("Updated 0", runner.invoke(args=["restyle-portraits"]).output)
+
     def test_large_dimensions_and_transparency(self):
         from werkzeug.datastructures import FileStorage
         with patch.object(Image, "MAX_IMAGE_PIXELS", 100):

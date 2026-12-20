@@ -22,6 +22,7 @@ DATA_DIR = Path(os.environ.get("DATA_DIR", "/data"))
 SITE_TITLE = os.environ.get("SITE_TITLE", "Mini TV")
 SITE_TAGLINE = os.environ.get("SITE_TAGLINE", "Your photos. Your picture show.")
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+LACE_BACKGROUND = Path(__file__).resolve().parent / "static" / "chantilly-scrolls.png"
 DEVICE_NAMES = {
     "tv-local": os.environ.get("LOCAL_DEVICE_NAME", "Display 1"),
     "tv-remote": os.environ.get("REMOTE_DEVICE_NAME", "Display 2"),
@@ -253,10 +254,50 @@ def process_image(uploaded):
         oriented = ImageOps.exif_transpose(source)
         fitted = ImageOps.contain(oriented.convert("RGBA"), (320, 240), Image.Resampling.LANCZOS)
         canvas = Image.new("RGB", (320, 240), "black")
-        canvas.paste(fitted, ((320 - fitted.width) // 2, (240 - fitted.height) // 2), fitted)
+        left = (320 - fitted.width) // 2
+        if oriented.height > oriented.width and fitted.height == 240:
+            add_lace_sides(canvas, left, left + fitted.width)
+        canvas.paste(fitted, (left, (240 - fitted.height) // 2), fitted)
         buffer = io.BytesIO()
         canvas.save(buffer, "PNG", optimize=True)
         return buffer.getvalue()
+
+
+def add_lace_sides(canvas, left, right):
+    """Fill the space outside a portrait's edges, leaving its pixels alone."""
+    with Image.open(LACE_BACKGROUND) as lace:
+        for box in ((0, 0, left, 240), (right, 0, 320, 240)):
+            if box[0] < box[2]:
+                canvas.paste(lace.crop(box), box[:2])
+
+
+@app.cli.command("restyle-portraits")
+def restyle_portraits():
+    """Update older centered portraits with solid black side bars."""
+    updated = 0
+    with catalogue_lock():
+        catalogue = read_catalogue()
+        for entry in catalogue["photos"]:
+            path = DATA_DIR / f"{entry['id']}.png"
+            with Image.open(path) as stored:
+                image = stored.convert("RGB")
+            if image.size != (320, 240) or (bounds := image.getbbox()) is None:
+                continue
+            left, top, right, bottom = bounds
+            if not (top == 0 and bottom == 240 and right - left < 240
+                    and left == (320 - (right - left)) // 2):
+                continue
+            add_lace_sides(image, left, right)
+            output = io.BytesIO()
+            image.save(output, "PNG", optimize=True)
+            atomic_write(path, output.getvalue())
+            updated += 1
+        if updated:
+            save_catalogue(catalogue)
+        elif catalogue["photos"]:
+            first = catalogue["photos"][0]["id"]
+            atomic_write(DATA_DIR / "current.png", (DATA_DIR / f"{first}.png").read_bytes())
+    print(f"Updated {updated} stored portrait(s).")
 
 
 @app.post("/admin/upload")

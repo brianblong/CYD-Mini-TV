@@ -69,7 +69,7 @@
     <p class="tagline">{{ site_tagline }}</p>
   {% else %}
     <div class="catalogue-heading"><div><span class="eyebrow">YOUR PHOTO COLLECTION</span><h1>Picture Catalogue<span class="brand-dot">.</span></h1><p>Arrange pictures in the order you want them displayed.</p></div><a class="button olive" href="{{ url_for('index') }}">Watch the show ↗</a></div>
-    <section class="upload-panel" aria-labelledby="upload-title"><div><h2 id="upload-title">Add more memories</h2><p>Choose pictures together, or a whole folder.<br>JPG, PNG or WebP · Up to 20 MB and 24 megapixels per picture.<br>Pictures keep their proportions, with black borders where needed.</p></div>
+    <section class="upload-panel" aria-labelledby="upload-title"><div><h2 id="upload-title">Add more memories</h2><p>Choose pictures together, or a whole folder.<br>JPG, PNG or WebP · Up to 20 MB and 24 megapixels per picture.<br>Pictures keep their proportions. Portraits get Chantilly lace on the sides.</p></div>
       <form id="upload-form" method="post" enctype="multipart/form-data" action="{{ url_for('upload') }}">
         <input type="hidden" name="csrf" value="{{ csrf }}"><label class="visually-hidden" for="photo">Choose a picture</label>
         <input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" multiple required>
