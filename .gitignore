@@ -15,3 +15,21 @@ firmware/include/photo_rgb565.h
 **/*.env
 result.json
 .venv/
+# Local build products and caches
+.pio/
+build/
+dist/
+*.pyc
+.pytest_cache/
+# Private configuration and signing material (example files remain trackable)
+.env
+.env.*
+!.env.example
+secrets.h
+secrets/
+*.env.local
+*.pem
+*.key
+htpasswd
+.htpasswd
+*.bin
