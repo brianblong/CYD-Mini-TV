@@ -156,7 +156,7 @@ a neutral template.
 the original AI-generated Chantilly Scrolls comparison image created for this
 project. It contains generated lace artwork and no personal photo. Include it
 with the portal change; preserve this provenance in the project documentation.
-`chantilly-black.png` is the same artwork recolored to black lace on bone
+`chantilly-black.png` is the same artwork as thicker, black lace on bone
 (`#E6DCC6`). It is the border in use; the original stays so `restyle-portraits`
 can recognize portraits saved with it.
 
