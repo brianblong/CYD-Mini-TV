@@ -15,14 +15,16 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from flask import Flask, abort, flash, jsonify, redirect, render_template, request, send_file, session, url_for
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageChops, ImageOps, UnidentifiedImageError
 from werkzeug.security import check_password_hash
 
 DATA_DIR = Path(os.environ.get("DATA_DIR", "/data"))
 SITE_TITLE = os.environ.get("SITE_TITLE", "Mini TV")
 SITE_TAGLINE = os.environ.get("SITE_TAGLINE", "Your photos. Your picture show.")
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
-LACE_BACKGROUND = Path(__file__).resolve().parent / "static" / "chantilly-scrolls.png"
+LACE_BACKGROUND = Path(__file__).resolve().parent / "static" / "chantilly-black.png"
+# Kept only so restyle-portraits can recognize portraits saved with the old lace.
+OLD_LACE_BACKGROUND = LACE_BACKGROUND.with_name("chantilly-scrolls.png")
 DEVICE_NAMES = {
     "tv-local": os.environ.get("LOCAL_DEVICE_NAME", "Display 1"),
     "tv-remote": os.environ.get("REMOTE_DEVICE_NAME", "Display 2"),
@@ -271,23 +273,38 @@ def add_lace_sides(canvas, left, right):
                 canvas.paste(lace.crop(box), box[:2])
 
 
+def old_portrait_sides(image, old_lace):
+    """Return a stored portrait's left and right edges if it has an old border."""
+    if image.size != (320, 240):
+        return None
+    # A 240-wide black-bordered picture may be a square photo, which gets no lace.
+    for background, widest in ((Image.new("RGB", (320, 240)), 239), (old_lace, 240)):
+        bounds = ImageChops.difference(image, background).getbbox()
+        if bounds is None:
+            continue
+        left, top, right, bottom = bounds
+        width = right - left
+        if top == 0 and bottom == 240 and width <= widest and left == (320 - width) // 2:
+            return left, right
+    return None
+
+
 @app.cli.command("restyle-portraits")
 def restyle_portraits():
-    """Update older centered portraits with solid black side bars."""
+    """Give portraits with black bars or the old brown lace the current lace."""
     updated = 0
+    with Image.open(OLD_LACE_BACKGROUND) as stored:
+        old_lace = stored.convert("RGB")
     with catalogue_lock():
         catalogue = read_catalogue()
         for entry in catalogue["photos"]:
             path = DATA_DIR / f"{entry['id']}.png"
             with Image.open(path) as stored:
                 image = stored.convert("RGB")
-            if image.size != (320, 240) or (bounds := image.getbbox()) is None:
+            sides = old_portrait_sides(image, old_lace)
+            if sides is None:
                 continue
-            left, top, right, bottom = bounds
-            if not (top == 0 and bottom == 240 and right - left < 240
-                    and left == (320 - (right - left)) // 2):
-                continue
-            add_lace_sides(image, left, right)
+            add_lace_sides(image, *sides)
             output = io.BytesIO()
             image.save(output, "PNG", optimize=True)
             atomic_write(path, output.getvalue())
