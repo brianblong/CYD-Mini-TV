@@ -151,6 +151,25 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(path.read_bytes(), (portal.DATA_DIR / "current.png").read_bytes())
         self.assertIn("Updated 0", runner.invoke(args=["restyle-portraits"]).output)
 
+    def test_old_lace_is_replaced_without_changing_the_photo(self):
+        from werkzeug.datastructures import FileStorage
+        self.authorize()
+        self.add()
+        photo = self.catalogue()["photos"][0]["id"]
+        path = portal.DATA_DIR / f"{photo}.png"
+        runner = portal.app.test_cli_runner()
+        for size in ((300, 400), (225, 400), (201, 400), (399, 400)):
+            with self.subTest(size=size):
+                with patch.object(portal, "LACE_BACKGROUND", portal.OLD_LACE_BACKGROUND):
+                    old = portal.process_image(FileStorage(image_bytes("red", size)))
+                new = portal.process_image(FileStorage(image_bytes("red", size)))
+                self.assertNotEqual(old, new)
+                path.write_bytes(old)
+                self.assertIn("Updated 1", runner.invoke(args=["restyle-portraits"]).output)
+                with Image.open(path) as image, Image.open(io.BytesIO(new)) as expected:
+                    self.assertEqual(image.tobytes(), expected.tobytes())
+                self.assertIn("Updated 0", runner.invoke(args=["restyle-portraits"]).output)
+
     def test_large_dimensions_and_transparency(self):
         from werkzeug.datastructures import FileStorage
         with patch.object(Image, "MAX_IMAGE_PIXELS", 100):
