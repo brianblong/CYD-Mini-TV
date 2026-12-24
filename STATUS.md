@@ -50,7 +50,7 @@ private signing material, deployment addresses, and machine-specific settings.
   the source tree.
 - Production storage and firmware releases are mounted into the container;
   Flask port 8000 must remain private.
-- Portraits get Chantilly lace on the sides, now black on bone. This is in the
+- Portraits get Chantilly lace on the sides, now black on dark bone. This is in the
   source only; the live portal still uses the old brown lace.
 - After deploying, back up the photos and run `restyle-portraits` once. It
   converts black bars and the old lace. Colors are not checked on a real TV.
