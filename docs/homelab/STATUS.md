@@ -11,7 +11,7 @@ The homelab runs the personal Mini TV show: an authenticated photo catalogue and
 | Physical host | Always-on Proxmox VE node; Intel Core i5-4570, 16 GB RAM; originally PVE 9.1.4, 100 GB `local` and approximately 362 GB `local-lvm` |
 | VM | Proxmox VM **101**, Ubuntu Server (26.04.1 LTS was shown during installation), SSH access and QEMU Guest Agent |
 | Deployment root | `/opt/mini-tv` inside the Ubuntu VM |
-| Portal | Compose service `portal`, container `mini-tv-portal`, image **`mini-tv-portal:chantilly-1`**; Python 3.13 base, Flask, Gunicorn and Pillow |
+| Portal | Compose service `portal`, container `mini-tv-portal`, image **`mini-tv-portal:chantilly-black-1`** (rollback: `chantilly-1`); Python 3.13 base, Flask, Gunicorn and Pillow |
 | Proxy | Compose service `web`, container `mini-tv-web`, image `nginx:1.30-alpine` in the last shown Compose file |
 | Public access | Tailscale Funnel on HTTPS/443, forwarding to the VM's NGINX endpoint on port 8080; no purchased DNS domain was required |
 | Devices | Home = `tv-local`; Away = `tv-remote`; separate Basic Auth identities, shared ordered photo catalogue |

@@ -50,10 +50,11 @@ private signing material, deployment addresses, and machine-specific settings.
   the source tree.
 - Production storage and firmware releases are mounted into the container;
   Flask port 8000 must remain private.
-- Portraits get Chantilly lace on the sides, now black on charcoal. This is in the
-  source only; the live portal still uses the old brown lace.
-- After deploying, back up the photos and run `restyle-portraits` once. It
-  converts black bars and the old lace. Colors are not checked on a real TV.
+- Portraits get Chantilly lace on the sides, now black on charcoal. Live since
+  2026-12-25 for new uploads (image `mini-tv-portal:chantilly-black-1`).
+- Next: Brian checks one new portrait on the home TV. If it looks right, take a
+  fresh photo backup and run `restyle-portraits` once. A trial on a copy converted
+  45 saved portraits. Until then they keep the old brown lace.
 
 ## Move preparation
 
