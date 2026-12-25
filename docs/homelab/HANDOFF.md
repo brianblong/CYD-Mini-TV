@@ -125,7 +125,7 @@ The Chantilly conversion was a separate one-time data operation after deployment
 docker compose exec portal python -m flask --app app restyle-portraits
 ```
 
-It fills detectable black side bars in legacy centered vertical images and refreshes the compatibility photo. The original run updated 45 images. New portrait uploads are handled automatically by `process_image()`. The command also replaces the old brown Chantilly border with the black-on-charcoal one, without changing the photo; that needs one more run after the black lace build is deployed. Pictures with nonstandard padding or ambiguous black edges may need manual re-upload from originals. Changing the embedded startup image requires a separate firmware change.
+It fills detectable black side bars in legacy centered vertical images and refreshes the compatibility photo. The original run updated 45 images. New portrait uploads are handled automatically by `process_image()`. The command also replaces the old brown Chantilly border with the black-on-charcoal one, without changing the photo; that run was done on 2026-12-25 and updated 45 images. Pictures with nonstandard padding or ambiguous black edges may need manual re-upload from originals. Changing the embedded startup image requires a separate firmware change.
 
 ## Device protocol and troubleshooting
 

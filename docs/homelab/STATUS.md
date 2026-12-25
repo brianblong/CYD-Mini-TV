@@ -28,6 +28,8 @@ Actual management IP addresses, machine DNS names and the personal Funnel URL ar
 - The portal source tests passed locally (17 tests including the lace conversion) before this release. The running private portal is personalized; the public repo has configurable generic branding. The live source and private development copy may differ from the public checkout.
 - Ubuntu reported pending updates and a required restart in the last SSH-session screenshot. Current package/reboot state has not been checked.
 
+- On 2026-12-25 the portal moved to `mini-tv-portal:chantilly-black-1` (black lace on charcoal). After a data backup, `restyle-portraits` converted 45 stored portraits; a comparison with the backup found no changed photo pixels. Backups are in the Ubuntu user's home directory only.
+
 ## Outstanding work, in priority order
 
 1. Preserve the actual VM deployment and production data, including the Compose file, secrets and catalogue, in an encrypted backup before moving hosts. Verify restoration on the new setup.
