@@ -7,6 +7,9 @@
 #include "server_connection.h"
 #include "player.h"
 #include "firmware_version.h"
+#ifdef MINI_TV_TOUCH_SOAK
+#include "touch_soak.h"
+#endif
 #define MINI_TV_STRINGIFY_INNER(x) #x
 #define MINI_TV_STRINGIFY(x) MINI_TV_STRINGIFY_INNER(x)
 const char kReleaseMarker[] = "MINITV:" MINI_TV_HARDWARE ":" MINI_TV_STRINGIFY(MINI_TV_VERSION);
@@ -130,7 +133,7 @@ void printDiagnostics() {
   Serial.println("\n=== Mini TV " MINI_TV_VERSION_NAME " ===");
   Serial.println(kReleaseMarker);
   Serial.println(kDeviceMarker);
-#ifdef MINI_TV_USE_EXAMPLE_SETTINGS
+#if defined(MINI_TV_USE_EXAMPLE_SETTINGS) || defined(MINI_TV_TOUCH_SOAK)
   Serial.println("MINITV_CHECK_BUILD_DO_NOT_RELEASE");
 #endif
   Serial.println("Startup screen: color test");
@@ -205,6 +208,9 @@ void setup() {
   Serial.printf("Display draw calls completed in %lu us. Visually verify the panel.\n",
                 static_cast<unsigned long>(micros() - started));
   lastHeartbeat = millis();
+#ifdef MINI_TV_TOUCH_SOAK
+  touch_soak::begin();
+#endif
   server_connection::begin();
   startWifi();
   esp_task_wdt_init(30, true);
@@ -215,7 +221,12 @@ void loop() {
   esp_task_wdt_reset();
   updateWifi();
   server_connection::update();
+#ifdef MINI_TV_TOUCH_SOAK
+  if (player::drawReady(tft)) touch_soak::onPhoto();
+  touch_soak::update(tft);
+#else
   player::drawReady(tft);
+#endif
   const uint32_t now = millis();
   if (now - lastHeartbeat >= kHeartbeatMs) {
     lastHeartbeat = now;
