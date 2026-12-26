@@ -9,7 +9,7 @@ private signing material, deployment addresses, and machine-specific settings.
 | Part | Purpose | Current state |
 | --- | --- | --- |
 | Firmware | Runs the display, joins Wi-Fi, downloads frames, retains an offline image, reports status, and supports signed OTA updates | Functional and previously validated on the ST7789 board profile. Version is `1.0.2` (`10002`). Public builds use blank example settings; real settings belong only in ignored/private files. |
-| Enclosure | Printable retro-TV housing, back, knobs, antennas, fasteners, and fit tests | Prototype V3 is the current design. Its integrated threaded posts were physically tested successfully. V3 reuses the V2 exterior and back geometry. Print the fit coupon before the full housing. |
+| Enclosure | Printable retro-TV housing, back, knobs, antennas, fasteners, and fit tests | Prototype V3 is the current design. Its integrated threaded posts were physically tested successfully. V3 reuses the V2 exterior and back geometry. |
 | Homelab | Flask photo portal, NGINX boundary, image preparation, device endpoints, status, and per-device firmware delivery | Core portal and device protocol are implemented and tested. Chantilly lace portrait borders and the legacy portrait conversion are included. See [homelab status](docs/homelab/STATUS.md). |
 
 ## Firmware state
@@ -25,9 +25,7 @@ private signing material, deployment addresses, and machine-specific settings.
   `cyd-st7789-4m-v1`.
 - Normal server traffic uses verified HTTPS on port 443 with per-device Basic
   Auth. Redirects are disabled.
-- The display keeps its current frame through temporary network/server failure.
-- OTA packages use SHA-256 plus ECDSA P-256 signatures and rollback/self-test
-  behavior.
+- OTA packages are signed, with rollback. Neither is proven on a real TV yet.
 
 ## Enclosure state
 
@@ -37,8 +35,7 @@ private signing material, deployment addresses, and machine-specific settings.
 - The screen glass is intended to sit flush with the front.
 - The cable opening, ventilation, knobs, and antennas are modeled.
 - A slotted-head printed-screw variant exists with a Bambu-style `.3mf` plate project.
-- Printer/material tolerances remain important; use the fit coupon and test
-  spacers before committing to a full print.
+- Print the fit coupon before a full print.
 
 ## Homelab state
 
@@ -46,25 +43,27 @@ private signing material, deployment addresses, and machine-specific settings.
 - Tailscale Funnel terminates public HTTPS; NGINX verifies Basic Auth, overwrites
   the trusted device-identity header, and proxies to Flask.
 - Uploaded images are converted to exact 320 x 240 RGB565 frames.
-- The ordered catalogue, current frame, and device status are persisted outside
-  the source tree.
-- Production storage and firmware releases are mounted into the container;
-  Flask port 8000 must remain private.
+- Photos, status and firmware releases are mounted into the container, outside the source
+  tree. Flask port 8000 must remain private.
 - Portraits get Chantilly lace on the sides, now black on charcoal. Live since
   2026-12-25 (image `mini-tv-portal:chantilly-black-1`), and approved by Brian.
-- All 45 saved portraits were converted the same day. The backups from before the
-  change are only on the server itself.
+- All 45 saved portraits were converted that day. The earlier copies are only on the server.
 
-## Move preparation
+## Touch update (messages, drawing, clock and weather)
+
+- Scope is chosen and ships as one update. See [the plan](docs/messaging/PLAN.md).
+- Step 2 (website) is built and tested locally on branch `messaging-website`, made from
+  `messaging-plan`. Neither branch is pushed, and nothing is live.
+- Next: Brian reviews the page. Then step 1 (touch test) and step 3 (TV home screen).
+- Going live needs a new image (its build is untested), the new NGINX file, and time
+  zones and locations in the private `portal.env`.
+- Waiting on Brian: a photo of the back of the Home TV's board, for step 1.
+
+## Next five steps for the move
 
 See [docs/HANDOFF.md](docs/HANDOFF.md) for the source and private-data inventory.
-The generated release archive and local Python environment remain ignored and
-can be rebuilt. Check `git status` on the destination after cloning.
 
-## Next five steps
-
-1. **Verify the portal on the new setup.** Run the portal tests, preview portrait
-   and landscape uploads, and verify that both TVs receive the lace frames.
+1. **Verify the lace frames.** Check that both TVs receive them.
 2. **Preserve the private installation separately.** Back up the private tree,
    production VM, photo data, and signing identity before changing machines.
 3. **Prepare the new workstation.** Install Git, VS Code, PlatformIO, the correct

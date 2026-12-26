@@ -9,6 +9,8 @@ temporary = tempfile.TemporaryDirectory(prefix="mini-tv-preview-")
 os.environ["DATA_DIR"] = temporary.name
 from PIL import Image, ImageDraw
 import app as portal
+import cards
+import store
 
 portal.app.config["SESSION_COOKIE_SECURE"] = False  # Loopback-only demo.
 portal.app.config["PREVIEW_MODE"] = True
@@ -28,6 +30,22 @@ with portal.catalogue_lock():
         image.save(Path(temporary.name) / f"{photo_id}.png")
         catalogue["photos"].append({"id": photo_id, "name": title, "url": f"/images/{photo_id}.png"})
     portal.save_catalogue(catalogue)
+
+for sender, name, kind, text, records, recipients, opened in [
+    ("website", "Sam", "picture", "The lake last night", [], ["tv-remote"], []),
+    ("website", "Sam", "words", "Happy birthday! 🎂\nCake at seven.", [], ["tv-local", "tv-remote"], ["tv-local"]),
+    ("tv-remote", "", "reply", "On my way", [], ["website", "tv-local"], []),
+    ("tv-local", "", "drawing", "", [(False, 3, 6, [(60, 190), (120, 160), (200, 160), (260, 190)]),
+                                      (True, 0, 0, [(110, 100)]), (True, 0, 4, [(210, 80)])], ["website"], []),
+]:
+    picture = (Path(temporary.name) / f"{catalogue['photos'][1]['id']}.png").read_bytes() if kind == "picture" else None
+    message_id, _ = store.add_message(portal.DATA_DIR, sender=sender, name=name, kind=kind, text=text,
+                                      png=cards.make_card(text, records, picture), recipients=recipients,
+                                      send_id=secrets.token_hex(16))
+    for device in opened:
+        store.mark_read(portal.DATA_DIR, message_id, device)
+store.save_weather(portal.DATA_DIR, "tv-local", 41, "rain", 1800)  # Made up. The preview never asks Open-Meteo.
+store.save_weather(portal.DATA_DIR, "tv-remote", 58, "clear", 1800)
 
 @portal.app.before_request
 def demo_session():
