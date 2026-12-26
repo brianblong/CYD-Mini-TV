@@ -1,6 +1,7 @@
 # The touch update: the plan
 
-Status: scope chosen by Brian on 2026-12-26. Nothing here is built yet.
+Status: scope chosen by Brian on 2026-12-26. Step 2 (website) is built but not live. The exact
+device routes are in [the device protocol](../../homelab/portal/DEVICE_PROTOCOL.md).
 Mockups: [website](mockups/website.html) and [TV screens](mockups/tv.html).
 
 ## What it does
@@ -92,6 +93,7 @@ the JSON catalogue. Photos stay as they are.
 | `POST /device/messages/<id>/read` | Mark read by this TV |
 | `POST /device/messages` | Send pen lines or a quick reply |
 | `GET /device/messages/<id>/strokes` | Pen lines for replay, when the message has them |
+| `GET /device/replies` | The quick replies, with an ID for each. The TV sends the ID back |
 | `GET /device/clock` | Time offset and both homes' weather, as short text |
 
 A TV can only open messages sent to it. The server takes the sender from the TV's own

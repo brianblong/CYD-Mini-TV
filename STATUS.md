@@ -54,17 +54,19 @@ private signing material, deployment addresses, and machine-specific settings.
 ## Touch update (messages, drawing, clock and weather)
 
 - Scope is chosen and ships as one update. See [the plan](docs/messaging/PLAN.md).
-- Now: step 2 (website), on branch `messaging-website`, made from `messaging-plan`.
-- Waiting on Brian: a photo of the back of the Home TV's board, for step 1 (touch test).
+- Step 2 (website) is built and tested locally on branch `messaging-website`, made from
+  `messaging-plan`. Neither branch is pushed, and nothing is live.
+- Next: Brian reviews the page. Then step 1 (touch test) and step 3 (TV home screen).
+- Going live needs a new image (its build is untested), the new NGINX file, and time
+  zones and locations in the private `portal.env`.
+- Waiting on Brian: `libfribidi0` in the image or not (skin tones and flags), and a photo
+  of the back of the Home TV's board for step 1.
 
-## Move preparation
+## Next five steps for the move
 
 See [docs/HANDOFF.md](docs/HANDOFF.md) for the source and private-data inventory.
 
-## Next five steps
-
-1. **Verify the portal on the new setup.** Run the portal tests, preview portrait
-   and landscape uploads, and verify that both TVs receive the lace frames.
+1. **Verify the lace frames.** Check that both TVs receive them.
 2. **Preserve the private installation separately.** Back up the private tree,
    production VM, photo data, and signing identity before changing machines.
 3. **Prepare the new workstation.** Install Git, VS Code, PlatformIO, the correct
