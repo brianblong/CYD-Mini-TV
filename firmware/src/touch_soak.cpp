@@ -2,6 +2,7 @@
 // the running totals until the next photo covers them. See ../touch_test/README.md.
 #ifdef MINI_TV_TOUCH_SOAK
 #include <Arduino.h>
+#include <esp_heap_caps.h>
 #include "touch_input.h"
 #include "touch_soak.h"
 
@@ -11,10 +12,10 @@ uint32_t photos = 0, presses = 0, lastPhoto = 0, longestWait = 0, lastRead = 0, 
 int held = 0, quiet = 0;
 
 void summary(char* line, size_t size, const touch_input::Reading& now) {
-  const uint32_t wait = max(longestWait, millis() - lastPhoto);
-  snprintf(line, size, "%lu min  %lu photos  max gap %lus  %lu presses  %uK low",
-           millis() / 60000UL, static_cast<unsigned long>(photos), wait / 1000UL,
-           static_cast<unsigned long>(presses), ESP.getMinFreeHeap() / 1024);
+  const uint32_t wait = max<uint32_t>(longestWait, millis() - lastPhoto);
+  snprintf(line, size, "%lu min  %lu photos  gap %lus  press %lu  %uK",
+           millis() / 60000, static_cast<unsigned long>(photos), static_cast<unsigned long>(wait / 1000),
+           static_cast<unsigned long>(presses), heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT) / 1024);
   if (now.state == touch_input::State::NoAnswer) strlcpy(line, "Touch chip not answering", size);
 }
 }  // namespace

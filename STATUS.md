@@ -55,12 +55,11 @@ private signing material, deployment addresses, and machine-specific settings.
 - Step 2 (website) is merged to `main` but not live. Going live needs a new image (its build
   is untested), the new NGINX file, time zones and locations in the private `portal.env`,
   and the live site's personal wording kept. The plan launches it with the TV software.
-- Step 1 (touch test) is written on branch `touch-test`: a stand-alone test and a one-hour
-  photo check. Neither has been compiled or tried on a TV. Next: compile both, back up the
-  Home TV, then follow [the test steps](firmware/touch_test/README.md).
-- The seller's photo of Brian's boards shows a socket labeled SPEAK and an ESP32-2432S028
-  board. The touch chip's label isn't readable.
-- The listing says ILI9341, but the working display profile is ST7789. Buy no speaker yet.
+- Step 1 (touch test) is on branch `touch-test`: a stand-alone test and a one-hour photo check.
+  Both compile here (`~/.venvs/platformio/bin/pio`), but neither has been tried on a TV.
+  Next: back up the Home TV, then follow [the test steps](firmware/touch_test/README.md).
+- Brian's boards should have a speaker socket, going by the seller's photo. The touch chip is
+  unconfirmed. The listing says ILI9341, but ST7789 works. Buy no speaker yet.
 
 ## Next five steps for the move
 

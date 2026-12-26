@@ -39,8 +39,8 @@ Don't go on without that message. Never use **Erase Flash**.
 Upload `cyd_st7789_touch_test`, then open the monitor at 115200 baud.
 
 1. Leave the screen alone while it checks the chip. If it says the chip isn't answering or
-   reads as pressed, take a photo and stop. The bottom line shows the live raw values:
-   stuck at 0 or 4095 means no working XPT2046 was found on these pins.
+   reads as pressed, take a photo and stop. The bottom line shows the live raw values, where
+   z is pressure: stuck at 0 or 4095 means no working XPT2046 was found on these pins.
 2. Hold a pen cap or stylus on each yellow cross until the next one appears.
 3. Do the same on the five blue crosses. All five must be within 10 pixels.
 4. Draw with the stylus, then a finger. Try Dimmer, Brighter, Beep and Clear. Redo repeats
@@ -55,7 +55,8 @@ Copy the Home TV's real `secrets.h` and `ota_public_key.h` from the private copy
 `include/`. Git ignores both. Upload `cyd_st7789_touch_soak`.
 
 Press the screen now and then. Each press shows a line until the next photo, such as
-`61 min  214 photos  max gap 24s  9 presses  21K low`. After an hour it passes if:
+`61 min  214 photos  gap 24s  press 9  21K`. "Gap" is the longest wait between photos, and
+the last number is the least memory left. After an hour it passes if:
 
 - it says 60 minutes or more (a lower number means the TV restarted)
 - the photo count is still rising and the longest gap is under a minute

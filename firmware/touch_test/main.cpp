@@ -58,7 +58,7 @@ void report(const Reading& now) {
   last = millis();
   lastState = now.state;
   char line[64];
-  snprintf(line, sizeof(line), "raw x %4u  y %4u  pressure %4u  %s", now.x, now.y, now.z,
+  snprintf(line, sizeof(line), "raw x %u  y %u  z %u  %s", now.x, now.y, now.z,
            touch_input::name(now.state));
   Serial.printf("[Touch] %s\n", line);
   tft.setTextDatum(TL_DATUM);
