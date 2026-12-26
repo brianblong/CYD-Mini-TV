@@ -52,12 +52,12 @@ private signing material, deployment addresses, and machine-specific settings.
 ## Touch update (messages, drawing, clock and weather)
 
 - Scope is chosen and ships as one update. See [the plan](docs/messaging/PLAN.md).
-- Step 2 (website) is built and tested locally on branch `messaging-website`, made from
-  `messaging-plan`. Neither branch is pushed, and nothing is live.
-- Next: Brian reviews the page. Then step 1 (touch test) and step 3 (TV home screen).
-- Going live needs a new image (its build is untested), the new NGINX file, and time
-  zones and locations in the private `portal.env`.
-- Waiting on Brian: a photo of the back of the Home TV's board, for step 1.
+- Step 2 (website) is merged to `main` but not live. Going live needs a new image (its build
+  is untested), the new NGINX file, time zones and locations in the private `portal.env`,
+  and the live site's personal wording kept. The plan launches it with the TV software.
+- Now: step 1 (touch test) on branch `touch-test`. The seller's photo of Brian's boards shows
+  a socket labeled SPEAK and an ESP32-2432S028 board. The touch chip's label isn't readable.
+- The listing says ILI9341, but the working display profile is ST7789. Buy no speaker yet.
 
 ## Next five steps for the move
 
