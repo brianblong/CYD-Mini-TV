@@ -51,11 +51,11 @@ private signing material, deployment addresses, and machine-specific settings.
 - All 45 saved portraits were converted the same day. The backups from before the
   change are only on the server itself.
 
-## Messages and drawings
+## Touch update (messages, drawing, clock and weather)
 
-- Planned, not built. See [the plan](docs/messaging/PLAN.md) and
-  [extra features](docs/messaging/IDEAS.md). Page design A and the envelope are chosen.
-- Next: Brian picks the extras, then the touch test on the Home TV over USB.
+- Scope is chosen and ships as one update. Not built. See [the plan](docs/messaging/PLAN.md).
+- Next: a photo of the back of the Home TV's board, then step 1 (touch test over USB)
+  and step 2 (website), in either order.
 
 ## Move preparation
 

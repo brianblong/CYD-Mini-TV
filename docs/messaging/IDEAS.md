@@ -1,7 +1,9 @@
 # Extra features: research and picks
 
-Researched 2026-12-26. Proposed, not approved or built. Goes with [the plan](PLAN.md).
-Mockups: [extra screens](mockups/extras.html).
+Researched 2026-12-26. This is the background. [The plan](PLAN.md) says what is in.
+
+Brian chose swiping, channels, the clock and weather card, the chime, replay and stamps.
+Hearts, voice notes, the daily doodle, countdown cards and night mode are not in this update.
 
 ## Audio: the hard part is already on the board
 
@@ -37,7 +39,7 @@ and secure photo downloads already use most of the memory.
 
 The shared lesson: a one-touch "thinking of you" matters as much as full messages.
 
-## Picks
+## What was suggested
 
 Cost is my estimate of work compared with the messages feature itself.
 
@@ -69,7 +71,7 @@ private settings.
 ## Ruled out
 
 - **Automatic brightness.** The light sensor is on the front [beside the screen][ldr], where
-  our case should cover it. A schedule does the job.
+  our case should cover it. The buttons do the job.
 - **Live video, calls and live shared drawing.** The connection and memory are too small.
 - **Arcade emulators and a voice assistant.** Fun, but separate projects.
 
@@ -80,15 +82,6 @@ private settings.
    keeps the other free for a memory card ([explanation][trouble]).
 2. Never play sound during a secure connection until memory is measured. Only 23-26 KB was
    free then.
-3. Build in this order. Each part is released and used before the next one starts.
-
-| Release | Contents |
-| --- | --- |
-| 1. Touch and messages | The existing plan, plus swipe, hearts and night mode |
-| 2. Sound | Beep test, chime, volume, quiet hours, voice notes, speaker holder |
-| 3. Channels | Clock and weather, daily doodle, countdowns, replay and stamps |
-| 4. Hardware extras | Memory card, real knob or microphone, if still wanted |
-
 ## Not checked
 
 - That Brian's two boards have the speaker socket and memory card slot. Sellers change

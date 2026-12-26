@@ -1,6 +1,6 @@
-# Messages and drawings: the plan
+# The touch update: the plan
 
-Status: proposed 2026-12-26. Nothing here is built yet.
+Status: scope chosen by Brian on 2026-12-26. Nothing here is built yet.
 Mockups: [website](mockups/website.html) and [TV screens](mockups/tv.html).
 
 ## What it does
@@ -8,7 +8,13 @@ Mockups: [website](mockups/website.html) and [TV screens](mockups/tv.html).
 - A new **Messages** page on the website sends words, a drawing, a picture, or all
   three on one card, to one TV or both.
 - A TV showing pictures gets an envelope in the corner when it has an unread message.
-- Tapping the TV opens a menu: Pictures, Messages, Draw.
+- Tapping the TV opens a home screen with four cards: Pictures, Messages, Draw, Clock.
+- Clock shows the time, and the weather at both homes.
+- Swiping left or right changes the photo. Swiping up or down changes channel.
+- Dimmer and Brighter buttons change the screen by hand. Nothing dims by itself.
+- A chime plays for a new message, with an on/off button. It needs a small speaker;
+  without one the TV is just silent.
+- Drawings can be replayed line by line, and the TV has stamps.
 - A TV can send a drawing or a one-tap quick reply to the website or the other TV.
 
 ## What exists today
@@ -52,6 +58,19 @@ text can't fit at a readable size, the website says so before sending.
 No typing on the TV: keys on a 2.8 inch screen would be tiny. Quick replies and
 drawing cover it, and the website is there for typing.
 
+### Clock, weather, sound and brightness
+
+- The TV already sets its clock from the internet for secure connections. The portal
+  sends each TV its local time offset, so daylight saving changes take care of themselves.
+- The portal fetches weather for both homes every 30 minutes from Open-Meteo, which is
+  free for non-commercial use, needs no key and requires a credit line. The TV gets a few
+  words of text and draws the screen itself, so the clock keeps ticking offline.
+- Locations are rounded, sit only in the private settings, and are sent to Open-Meteo.
+- If the last weather is over three hours old, the TV hides it instead of showing it.
+- Brightness has five steps and is saved on the TV. The lowest step stays readable.
+- The chime is stored in the firmware and plays at low volume through GPIO26 only. It
+  waits until no secure connection is open. Details are in [the research](IDEAS.md).
+
 ### Portal changes
 
 Messages go in SQLite, which comes with Python. It suits per-TV read state better than
@@ -72,6 +91,8 @@ the JSON catalogue. Photos stay as they are.
 | `GET /device/messages/<id>/frame` | Full message in the current frame format, with its hash |
 | `POST /device/messages/<id>/read` | Mark read by this TV |
 | `POST /device/messages` | Send pen lines or a quick reply |
+| `GET /device/messages/<id>/strokes` | Pen lines for replay, when the message has them |
+| `GET /device/clock` | Time offset and both homes' weather, as short text |
 
 A TV can only open messages sent to it. The server takes the sender from the TV's own
 login, never from the message. Website sends keep the existing CSRF check.
@@ -81,7 +102,10 @@ login, never from the message. Website sends keep the existing CSRF check.
 - `touch.cpp`: reads presses, and a four-corner calibration saved on the TV.
 - `ui.cpp`: menu, inbox, message, reply and drawing screens. It runs in the main loop,
   so touch still responds while the network is busy.
+- `sound.cpp`: the chime, and the on/off setting.
 - `messages.cpp`: message requests, run by the existing network worker.
+- One photo is kept ready, so the first swipe is quick. More swipes in a row wait for a
+  download, with static on screen. A memory card would fix that later.
 - The menu keeps one connection open, so the next page doesn't need a new handshake.
 - The storage area has room for a third saved picture (0x27000 bytes) and leaves
   0xB000 bytes for an unsent drawing. The partition map stays the same, which matters
@@ -89,21 +113,23 @@ login, never from the message. Website sends keep the existing CSRF check.
 
 ## Build order
 
-Each step is its own branch and is useful alone.
+It ships as one update. It is still built and checked in steps, each on its own branch,
+so a fault is easy to find. Nothing goes live until step 6.
 
 | Step | Work | Done when |
 | --- | --- | --- |
-| 1. Touch test | A test screen on the Home TV: calibrate, then draw dots under your finger | A press lands within 10 pixels in all four corners and the center, and photos still load for an hour |
-| 2. Messages page | Storage, page, drawing pad, sending, history, sign-in guess limit | Portal tests pass and it works on a phone and a computer in preview |
-| 3. Reading on the TV | Envelope, menu, inbox, message screen, read receipts | A website message arrives, opens and shows as read; memory stays steady overnight |
-| 4. Sending from the TV | Drawing, quick replies, retry after an outage | A drawing arrives once, including after Wi-Fi is cut during sending |
-| 5. Away TV | Prove wireless update and rollback on the Home TV, then update the Away TV | The Home TV survives a good update and a deliberately bad one |
+| 1. Touch and beep test | On the Home TV: calibrate, draw dots under your finger, change brightness, play a beep if a speaker is fitted | A press lands within 10 pixels in all four corners and the center, and photos still load for an hour |
+| 2. Website | Messages page, drawing pad, history, clock and weather data, sign-in guess limit | Portal tests pass and it works on a phone and a computer in preview |
+| 3. Home screen | Four cards, swiping, channels, clock and weather, brightness, sound button | Every button works and the clock is right for both homes |
+| 4. Reading on the TV | Envelope, chime, inbox, message screen, replay, read receipts | A website message arrives, opens and shows as read; memory stays steady overnight |
+| 5. Sending from the TV | Drawing, stamps, quick replies, retry after an outage | A drawing arrives once, including after Wi-Fi is cut during sending |
+| 6. Release | Website first, then the Home TV by USB, then the Away TV by wireless update | The Home TV has survived a good and a deliberately bad wireless update before the Away TV is touched |
 
-Steps 1 and 2 don't depend on each other. If the touch test fails, step 2 and the
-envelope part of 3 still work; messages would then show themselves on the TV.
+Steps 1 and 2 don't depend on each other. Testing steps 3 to 5 needs a private test copy
+of the website, because the live one won't have the new pages yet.
 
-Steps 1, 3, 4 and 5 need the computer with PlatformIO, the private settings and a USB
-cable to the Home TV. Going live needs a server backup first and approval each time.
+The TV steps need the computer with PlatformIO, the private settings and a USB cable to
+the Home TV. Going live needs a server backup first and approval each time.
 
 ## Things the request didn't mention
 
@@ -116,26 +142,28 @@ Build with the first version:
   sent it, because everyone shares one password.
 - Delete, with a warning that it removes the message from both TVs.
 - An **Add to pictures** button that puts a good drawing in the slideshow.
-- Brightness buttons. A night schedule can follow.
 - Message backups, included with the photo backup.
 
 Good later additions:
 
 - Schedule a message, such as for a birthday morning.
-- Replay a drawing line by line, as if it were being drawn. Saved pen lines allow it.
 - A phone alert when a TV sends something.
-- Hearts or other one-tap reactions.
 - Separate logins, if knowing exactly who sent something matters.
 
 Left out: live two-way drawing. The connection is too slow for it to feel good.
 
 ## Decided by Brian, 2026-12-26
 
-1. **Page design:** A, Draw on the television.
-2. **Notice:** the envelope.
+- **Page design:** A, Draw on the television. **Notice:** the envelope.
+- **One update** with everything above.
+- **Clock and weather** is a fourth card on the home screen.
+- **Brightness is manual only.** No schedule and no night mode.
+- **Left out of this update:** hearts, countdown cards, voice notes, daily doodle.
 
-Still open: which extra features to add, and which touch library. See
-[extra features](IDEAS.md), which also changes the touch library recommendation.
+Taken from the recommendations, with no objection raised:
+
+- **Touch library:** `XPT2046_Bitbang_Slim`, pinned to one version.
+- **Extra hardware waits:** memory card, real knob, microphone and games.
 
 ## Not checked
 
