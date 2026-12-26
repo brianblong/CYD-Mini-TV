@@ -5,10 +5,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# Message cards need letters with accents, and color emoji.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends fonts-liberation fonts-noto-color-emoji \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app.py .
+COPY app.py cards.py store.py weather.py ./
 COPY templates ./templates
 COPY static ./static
 

@@ -1,3 +1,4 @@
+import base64
 import hmac
 import hashlib
 from array import array
@@ -7,16 +8,22 @@ import json
 import os
 import re
 import secrets
+import sqlite3
 import tempfile
 import threading
 import time
 import warnings
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 
 from flask import Flask, abort, flash, jsonify, redirect, render_template, request, send_file, session, url_for
 from PIL import Image, ImageChops, ImageOps, UnidentifiedImageError
 from werkzeug.security import check_password_hash
+
+import cards
+import store
+import weather
 
 DATA_DIR = Path(os.environ.get("DATA_DIR", "/data"))
 SITE_TITLE = os.environ.get("SITE_TITLE", "Mini TV")
@@ -30,6 +37,16 @@ DEVICE_NAMES = {
     "tv-remote": os.environ.get("REMOTE_DEVICE_NAME", "Display 2"),
 }
 ONLINE_SECONDS = 90
+WEBSITE = store.WEBSITE
+MAX_WRONG_GUESSES = 10
+GUESS_WINDOW_SECONDS = 15 * 60
+# The TV holds a whole drawing in memory before sending. It reads replays as a stream.
+MAX_DEVICE_SEND_BYTES = 8 * 1024
+MAX_WEBSITE_STROKE_BYTES = 32 * 1024
+MAX_REPLIES = 4
+MAX_REPLY_LENGTH = 18
+MESSAGE_ID = "<int(max=9007199254740991):message_id>"
+SEND_ID = re.compile("[0-9a-f]{32}")
 Image.MAX_IMAGE_PIXELS = 24_000_000
 app = Flask(__name__, static_url_path="/admin/static")
 app.config.update(MAX_CONTENT_LENGTH=MAX_UPLOAD_BYTES,
@@ -131,6 +148,12 @@ def protect_admin():
                 abort(400, "Your session changed. Reload the page and try again.")
 
 
+@app.before_request
+def start_weather():
+    if not app.config["TESTING"] and not app.config.get("PREVIEW_MODE"):
+        weather.start(DATA_DIR)
+
+
 @app.after_request
 def private_responses(response):
     if request.path.startswith("/admin/") and request.endpoint != "static":
@@ -140,7 +163,16 @@ def private_responses(response):
     return response
 
 
-def page(view="home"):
+def unread_for(recipient):
+    """A message fault must never stop the slideshow, so report nothing unread instead."""
+    try:
+        return store.unread(DATA_DIR, recipient)
+    except (sqlite3.Error, OSError):
+        app.logger.exception("Could not read messages")
+        return 0, 0
+
+
+def page(view="home", **details):
     catalogue = {"photos": [], "revision": "", "interval_ms": 5000}
     if authenticated():
         with catalogue_lock():
@@ -148,7 +180,8 @@ def page(view="home"):
     return render_template("portal.html", logged_in=authenticated(), view=view,
                            site_title=SITE_TITLE, site_tagline=SITE_TAGLINE,
                            catalogue=catalogue, csrf=csrf_token(), devices=device_status() if authenticated() else [],
-                           preview_mode=app.config.get("PREVIEW_MODE", False))
+                           preview_mode=app.config.get("PREVIEW_MODE", False),
+                           new_messages=unread_for(WEBSITE)[0] if authenticated() else 0, **details)
 
 
 @app.get("/admin/")
@@ -163,13 +196,20 @@ def catalogue_page():
 
 @app.post("/admin/login")
 def login():
+    guess, wait = store.start_guess(DATA_DIR, MAX_WRONG_GUESSES, GUESS_WINDOW_SECONDS)
+    if guess is None:
+        minutes = int(wait // 60) + 1
+        flash(f"Too many wrong passwords. Try again in {minutes} minute{'s' if minutes > 1 else ''}.")
+        return redirect(url_for("index"))
     try:
         valid = check_password_hash(os.environ["ADMIN_PASSWORD_HASH"], request.form.get("password", ""))
     except (ValueError, KeyError):
+        store.forgive_guess(DATA_DIR, guess)
         app.logger.error("Portal password hash is missing or malformed")
         flash("Sign-in needs a server configuration fix. Please contact the administrator.")
         return redirect(url_for("index"))
     if valid:
+        store.forgive_guess(DATA_DIR, guess)
         session.clear()
         session["authenticated"] = True
         csrf_token()
@@ -391,6 +431,163 @@ def delete(photo_id):
     return redirect(url_for("catalogue_page"))
 
 
+# Messages on the website
+
+def sender_label(message):
+    return DEVICE_NAMES.get(message["sender"]) or message["name"] or "Website"
+
+
+def page_cursor():
+    before = request.args.get("before", "")
+    if before and not re.fullmatch(r"[0-9]{1,15}", before):
+        abort(400)
+    return int(before) if before else None
+
+
+def messages_view(**details):
+    before = page_cursor()
+    messages, older = store.history(DATA_DIR, before)
+    with catalogue_lock():
+        saved = {photo["id"] for photo in read_catalogue()["photos"]}
+    for message in messages:
+        message["from"] = sender_label(message)
+        message["to"] = " and ".join(DEVICE_NAMES.get(d["recipient"], "the website") for d in message["deliveries"])
+        message["new"] = any(d["recipient"] == WEBSITE and not d["read"] for d in message["deliveries"])
+        message["saved"] = message["image"] in saved
+        message["iso"] = datetime.fromtimestamp(message["created"], timezone.utc).isoformat(timespec="seconds")
+    current = store.weather(DATA_DIR, weather.MAX_AGE_SECONDS)
+    return page("messages", messages=messages, older=older, before=before,
+                quick_replies=[reply["text"] for reply in store.quick_replies(DATA_DIR)],
+                weather=[(name, current.get(home)) for home, name in DEVICE_NAMES.items()] if current else [],
+                weather_credit=weather.CREDIT, max_text=cards.MAX_TEXT, device_names=DEVICE_NAMES,
+                inks=[(name, color and "#%02x%02x%02x" % color) for name, color in zip(cards.INK_NAMES, cards.INKS)],
+                max_stroke_bytes=MAX_WEBSITE_STROKE_BYTES, **details)
+
+
+@app.get("/admin/messages")
+def messages_page():
+    return messages_view()
+
+
+def answer(message, status=200, **details):
+    """Reply with JSON to the page's script, or with a notice to a plain form."""
+    if request.accept_mimetypes.best == "application/json":
+        return jsonify(**{"error" if status >= 400 else "message": message}, **details), status
+    flash(message)
+    return redirect(url_for("messages_page"))
+
+
+@app.post("/admin/messages/words")
+def preview_words():
+    """Draw the words exactly as the card will show them, or say why they can't fit."""
+    text = cards.clean_text(request.form.get("text", ""))
+    try:
+        layer = cards.words_layer(text, alone=request.form.get("alone") == "1") if text else None
+    except cards.CardError as error:
+        return jsonify(error=str(error)), 422
+    return jsonify(image="data:image/png;base64," + base64.b64encode(cards.as_png(layer)).decode() if layer else None)
+
+
+@app.post("/admin/messages")
+def send_message():
+    name = " ".join(cards.clean_text(request.form.get("name", "")).split())
+    if not name or len(name) > 24:
+        return answer("Enter your name first, up to 24 characters.", 400)
+    recipients = {"both": list(DEVICE_NAMES)}.get(request.form.get("to"), [request.form.get("to")])
+    if not set(recipients) <= set(DEVICE_NAMES):
+        return answer("Choose which TV to send to.", 400)
+    send_id = request.form.get("send_id") or secrets.token_hex(16)
+    if not SEND_ID.fullmatch(send_id):
+        return answer("Reload the page and try again.", 400)
+    text = cards.clean_text(request.form.get("text", ""))
+    drawing, uploaded = request.files.get("strokes"), request.files.get("picture")
+    strokes = drawing.read(MAX_WEBSITE_STROKE_BYTES + 1) if drawing else b""
+    if len(strokes) > MAX_WEBSITE_STROKE_BYTES:
+        return answer("That drawing has too many lines. Undo a few and try again.", 400)
+    try:
+        records = cards.read_strokes(strokes)
+        picture = process_image(uploaded) if uploaded and uploaded.filename else None
+        if not (text or picture or any(cards.INKS[ink] for _stamp, ink, _size, _points in records)):
+            return answer("Add words, a drawing or a picture first.", 400)
+        png = cards.make_card(text, records, picture)
+    except cards.CardError as error:
+        return answer(str(error), 400)
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError, Image.DecompressionBombWarning):
+        return answer("Use a JPG, PNG, or WebP under 20 MB and 24 megapixels.", 400)
+    message_id, _new = store.add_message(
+        DATA_DIR, sender=WEBSITE, name=name, kind="picture" if picture else "drawing" if records else "words",
+        text=text, png=png, strokes=strokes, recipients=recipients, send_id=send_id)
+    names = " and ".join(DEVICE_NAMES[recipient] for recipient in recipients)
+    return answer(f"Sent to {names}.", id=message_id)
+
+
+@app.post(f"/admin/messages/{MESSAGE_ID}/delete")
+def delete_message(message_id):
+    if not store.delete_message(DATA_DIR, message_id):
+        return answer("That message was already deleted.")
+    return answer("Message deleted from the website and both TVs.")
+
+
+@app.post("/admin/messages/seen")
+def messages_seen():
+    newest = request.form.get("newest", "")
+    if not re.fullmatch(r"[0-9]{1,15}", newest):
+        abort(400)
+    store.mark_website_read(DATA_DIR, int(newest))
+    return "", 204
+
+
+def message_image(message):
+    return store.folder(DATA_DIR) / f"{message['image']}.png"
+
+
+@app.get(f"/admin/messages/{MESSAGE_ID}.png")
+def message_card(message_id):
+    message = store.message(DATA_DIR, message_id)
+    if message is None:
+        abort(404)
+    return send_file(message_image(message), mimetype="image/png")
+
+
+@app.post(f"/admin/messages/{MESSAGE_ID}/keep")
+def keep_message(message_id):
+    """Copy a card into the slideshow. Deleting the message later leaves the picture."""
+    message = store.message(DATA_DIR, message_id)
+    if message is None:
+        return answer("That message was deleted.", 404)
+    data = message_image(message).read_bytes()
+    with catalogue_lock():
+        catalogue = read_catalogue()
+        photo_id = message["image"]  # Reusing this ID makes a second press harmless.
+        if any(photo["id"] == photo_id for photo in catalogue["photos"]):
+            return answer("That card is already in your pictures.")
+        atomic_write(DATA_DIR / f"{photo_id}.png", data)
+        catalogue["photos"].append({"id": photo_id, "name": f"Message from {sender_label(message)}",
+                                     "url": f"/images/{photo_id}.png"})
+        save_catalogue(catalogue)
+    return answer("Added to your pictures.")
+
+
+@app.post("/admin/messages/replies")
+def save_replies():
+    replies = [" ".join(cards.clean_text(text).split()) for text in request.form.getlist("reply")]
+    replies = list(dict.fromkeys(text for text in replies if text))
+    if not 1 <= len(replies) <= MAX_REPLIES:
+        return answer(f"Keep between 1 and {MAX_REPLIES} quick replies.", 400)
+    for text in replies:
+        if len(text) > MAX_REPLY_LENGTH:
+            return answer(f"Keep each quick reply to {MAX_REPLY_LENGTH} characters.", 400)
+        # The TV's own font draws the buttons, and it has no emoji.
+        if not cards.plain_text(text, MAX_REPLY_LENGTH):
+            return answer(f"“{text}” needs some plain letters, so the TV can label its button.", 400)
+        try:
+            cards.words_layer(text, alone=True)
+        except cards.CardError as error:
+            return answer(str(error), 400)
+    store.save_quick_replies(DATA_DIR, replies)
+    return answer("Quick replies saved.")
+
+
 @app.get("/health")
 def health():
     return {"status": "ok"}
@@ -406,33 +603,157 @@ def device_identity():
     return identity
 
 
+def frame_response(path, headers):
+    """Send a stored picture as exactly 153,600 bytes of big-endian RGB565."""
+    with Image.open(path) as image:
+        image = ImageOps.pad(image.convert("RGB"), (320, 240), color="black")
+        pixels = array("H", (((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)
+                             for r, g, b in image.getdata()))
+    if sys.byteorder == "little":
+        pixels.byteswap()
+    data = pixels.tobytes()
+    return app.response_class(data, mimetype="application/octet-stream", headers={
+        "Cache-Control": "no-store", "X-Frame-SHA256": hashlib.sha256(data).hexdigest(), **headers})
+
+
 @app.get("/device/next")
 def device_next():
-    device_identity()
+    identity = device_identity()
     after = request.args.get("after", "")
     if after and not re.fullmatch(r"[0-9a-f]{32}", after):
         abort(400)
+    count, newest = unread_for(identity)
+    unread = {"X-Unread-Count": str(count), "X-Unread-ID": str(newest)}
     with catalogue_lock():
         catalogue = read_catalogue()
         photos = catalogue["photos"]
         if not photos:
-            return "", 204
+            return "", 204, unread
         ids = [photo["id"] for photo in photos]
         index = (ids.index(after) + 1) % len(ids) if after in ids else 0
         photo_id = ids[index]
         # Avoid retransmitting the sole unchanged image on every poll.
         if len(ids) == 1 and photo_id == after:
-            return "", 204
-        with Image.open(DATA_DIR / f"{photo_id}.png") as image:
-            image = ImageOps.pad(image.convert("RGB"), (320, 240), color="black")
-            pixels = array("H", (((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)
-                                 for r, g, b in image.getdata()))
-    if sys.byteorder == "little":
-        pixels.byteswap()
-    data = pixels.tobytes()
-    return app.response_class(data, mimetype="application/octet-stream", headers={
-        "Cache-Control": "no-store", "X-Photo-ID": photo_id,
-        "X-Frame-SHA256": hashlib.sha256(data).hexdigest()})
+            return "", 204, unread
+        return frame_response(DATA_DIR / f"{photo_id}.png", {"X-Photo-ID": photo_id, **unread})
+
+
+# Messages on the TVs. The sender and reader always come from the verified identity.
+
+def text_response(lines, status=200):
+    return app.response_class("".join(f"{line}\n" for line in lines), status, mimetype="text/plain",
+                              headers={"Cache-Control": "no-store"})
+
+
+def short_time(timestamp, device):
+    local = weather.zone(device) or timezone.utc
+    then, now = (datetime.fromtimestamp(value, local) for value in (timestamp, time.time()))
+    if then.date() == now.date():
+        return f"{then.hour % 12 or 12}:{then.minute:02d}"
+    if (now.date() - then.date()).days < 7:
+        return f"{then:%a}"
+    return f"{then:%b} {then.day}"
+
+
+def device_message(message_id):
+    identity = device_identity()
+    message = store.message(DATA_DIR, message_id, recipient=identity)
+    if message is None:
+        abort(404)
+    return identity, message
+
+
+@app.get("/device/messages")
+def device_inbox():
+    identity = device_identity()
+    total, waiting, rows = store.inbox(DATA_DIR, identity, page_cursor())
+    lines = [f"{total}\t{waiting}"]
+    for row in rows:
+        summary = cards.plain_text(row["text"], 40) or {"drawing": "Drawing", "picture": "Picture"}.get(row["kind"], "Message")
+        lines.append("\t".join([str(row["id"]), str(row["unread"]), str(row["replay"]), row["kind"],
+                                short_time(row["created"], identity),
+                                cards.plain_text(sender_label(row), 14) or "Website", summary]))
+    return text_response(lines)
+
+
+@app.get(f"/device/messages/{MESSAGE_ID}/frame")
+def device_message_frame(message_id):
+    identity, message = device_message(message_id)
+    try:
+        response = frame_response(message_image(message), {
+            "X-Message-ID": str(message_id), "X-Message-Sender": message["sender"],
+            "X-Message-From": cards.plain_text(sender_label(message), 14) or "Website",
+            "X-Message-Replay": "1" if message["strokes"] else "0"})
+    except FileNotFoundError:  # Deleted between the lookup and the read.
+        abort(404)
+    store.mark_delivered(DATA_DIR, message_id, identity)
+    return response
+
+
+@app.get(f"/device/messages/{MESSAGE_ID}/strokes")
+def device_message_strokes(message_id):
+    _identity, message = device_message(message_id)
+    if not message["strokes"]:
+        abort(404)
+    return app.response_class(message["strokes"], mimetype="application/octet-stream",
+                              headers={"Cache-Control": "no-store"})
+
+
+@app.post(f"/device/messages/{MESSAGE_ID}/read")
+def device_message_read(message_id):
+    if not store.mark_read(DATA_DIR, message_id, device_identity()):
+        abort(404)
+    return "", 204
+
+
+@app.post("/device/messages")
+def device_send():
+    identity = device_identity()
+    request.max_content_length = MAX_DEVICE_SEND_BYTES
+    # Read before anything can treat the body as a form.
+    strokes = request.get_data()
+    send_id, reply_id = request.args.get("send_id", ""), request.args.get("reply", "")
+    recipients = request.args.get("to", "").split(",")
+    allowed = {WEBSITE, *DEVICE_NAMES} - {identity}
+    if not SEND_ID.fullmatch(send_id) or not set(recipients) <= allowed or len(set(recipients)) != len(recipients):
+        abort(400)
+    if bool(reply_id) == bool(strokes) or (reply_id and not re.fullmatch(r"[0-9]{1,15}", reply_id)):
+        abort(400)
+    text = ""
+    if reply_id:
+        text = store.quick_reply(DATA_DIR, int(reply_id))
+        if text is None:
+            abort(404)
+    try:
+        png = cards.make_card(text, cards.read_strokes(strokes))
+    except cards.CardError:
+        abort(400)
+    message_id, new = store.add_message(
+        DATA_DIR, sender=identity, kind="reply" if reply_id else "drawing", text=text, png=png,
+        strokes=strokes, recipients=recipients, send_id=send_id)
+    return text_response([message_id], 201 if new else 200)
+
+
+@app.get("/device/replies")
+def device_replies():
+    device_identity()
+    return text_response(f"{reply['id']}\t{cards.plain_text(reply['text'], MAX_REPLY_LENGTH)}"
+                         for reply in store.quick_replies(DATA_DIR))
+
+
+@app.get("/device/clock")
+def device_clock():
+    identity = device_identity()
+    offset = weather.offset_seconds(identity)
+    lines = [] if offset is None else [f"offset\t{offset}"]
+    current = store.weather(DATA_DIR, weather.MAX_AGE_SECONDS)
+    for home, name in DEVICE_NAMES.items():
+        if home in current:
+            row = current[home]
+            lines.append(f"weather\t{cards.plain_text(name, 14)}\t{row['temperature']}\t{row['words']}\t{int(row['fetched'])}")
+    if current:
+        lines.append(f"credit\t{weather.CREDIT}")
+    return text_response(lines)
 
 
 @app.get("/device/firmware/<name>")
@@ -450,6 +771,8 @@ def device_firmware(name):
 
 @app.errorhandler(413)
 def too_large(_error):
+    if request.path.startswith("/device/"):
+        return "Too large.\n", 413
     if request.accept_mimetypes.best == "application/json":
         return jsonify(error="Choose a picture smaller than 20 MB."), 413
     flash("Choose a picture smaller than 20 MB.")

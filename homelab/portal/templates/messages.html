@@ -1,0 +1,44 @@
+    <div class="catalogue-heading"><div><span class="eyebrow">WORDS, DRAWINGS AND PICTURES</span><h1>Send a message<span class="brand-dot">.</span></h1></div></div>
+    <form id="message-form" method="post" enctype="multipart/form-data" action="{{ url_for('send_message') }}" data-words-url="{{ url_for('preview_words') }}" data-seen-url="{{ url_for('messages_seen') }}" data-lace="{{ url_for('static', filename='chantilly-black.png') }}" data-stroke-bytes="{{ max_stroke_bytes }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <section class="television" aria-label="Message card"><div class="tv-face"><div class="tv-layout">
+        <div>
+          <div class="bezel message-bezel"><div class="screen message-screen"><canvas id="pad" width="640" height="480" role="img" aria-label="Drawing pad. Draw with a finger, pen or mouse."></canvas></div></div>
+          <div class="message-words"><label for="words">Words on the card</label><textarea id="words" name="text" rows="2" maxlength="{{ max_text }}" placeholder="Good luck today!" aria-describedby="words-problem"></textarea><p id="words-problem" class="message-problem" role="alert"></p></div>
+        </div>
+        <div class="message-desk">
+          <div class="needs-script" hidden><b id="ink-label">Ink</b><div class="inks" id="inks" role="group" aria-labelledby="ink-label">{% for name, color in inks %}<button type="button" data-ink="{{ loop.index0 }}" {% if color %}data-color="{{ color }}" style="background:{{ color }}"{% else %}class="eraser"{% endif %} title="{{ name }}" aria-label="{{ name }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{% if not color %}⌫{% endif %}</button>{% endfor %}</div></div>
+          <div class="needs-script" hidden><b id="pen-label">Pen</b><div class="message-keys" id="pens" role="group" aria-labelledby="pen-label"><button type="button" data-width="3" aria-label="Thin" aria-pressed="false"><i style="width:5px;height:5px"></i></button><button type="button" data-width="6" aria-label="Medium" aria-pressed="true"><i style="width:11px;height:11px"></i></button><button type="button" data-width="12" aria-label="Thick" aria-pressed="false"><i style="width:20px;height:20px"></i></button></div></div>
+          <div class="message-keys"><button type="button" id="undo" class="needs-script" hidden disabled>Undo</button><button type="button" id="clear" class="needs-script" hidden disabled>Clear</button><label class="picture-key">Picture<input id="message-picture" name="picture" type="file" accept="image/jpeg,image/png,image/webp"></label></div>
+          <div><label for="send-to">Send to</label><select id="send-to" name="to"><option value="both">Both TVs</option>{% for device in devices %}<option value="{{ device.id }}">{{ device.name }}</option>{% endfor %}</select></div>
+          <div id="name-entry"><label for="sender-name">Your name</label><input id="sender-name" name="name" type="text" maxlength="24" autocomplete="given-name" required></div>
+          <p id="name-shown" class="message-note" hidden>From <strong></strong> <button type="button" class="text-button">Change</button></p>
+          <button class="button orange" id="send-message">Send to the TV ↗</button>
+          <p id="send-status" class="message-note" role="status"></p>
+        </div>
+      </div></div></section>
+      <noscript><p class="notice">Enable JavaScript to draw. Words and pictures still work.</p></noscript>
+    </form>
+
+    <div class="collection-toolbar"><div><strong>Sent and received</strong></div></div>
+    <p id="history-status" class="message-note" role="status"></p>
+    <div id="message-history">
+      <div class="photo-grid">
+      {% for message in messages %}<article class="photo-card" data-message="{{ message.id }}">
+        <div class="photo-print"><img src="{{ url_for('message_card', message_id=message.id) }}" alt="{{ message.text or ('Drawing' if message.kind == 'drawing' else 'Picture') }}" loading="lazy"></div>
+        <h2>From {{ message['from'] }}</h2>
+        <p class="message-meta">To {{ message.to }}<br><time datetime="{{ message.iso }}">{{ message.iso[:16]|replace('T', ' ') }} UTC</time> <b class="new-mark" {% if not message.new %}hidden{% endif %}>New</b></p>
+        <ul class="message-meta">{% for delivery in message.deliveries if delivery.recipient in device_names %}{% set tv = device_names[delivery.recipient] %}<li>{% if delivery.read %}Opened on {{ tv }}{% elif delivery.delivered %}Delivered to {{ tv }}{% else %}Waiting for {{ tv }}{% endif %}</li>{% endfor %}</ul>
+        <div class="photo-actions">
+          <form method="post" action="{{ url_for('keep_message', message_id=message.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="keep-button" {% if message.saved %}disabled{% endif %}>{{ 'In pictures' if message.saved else 'Add to pictures' }}</button></form>
+          <form method="post" action="{{ url_for('delete_message', message_id=message.id) }}" data-confirm="Delete this message from the website and both TVs? This can’t be undone."><input type="hidden" name="csrf" value="{{ csrf }}"><button class="delete-button">Delete</button></form>
+        </div>
+      </article>{% else %}<div class="empty-catalogue"><span aria-hidden="true">✳</span><h2>No messages yet.</h2><p>Draw something on the television above.</p></div>{% endfor %}
+      </div>
+      {% if older or before %}<p class="message-pages">{% if before %}<a href="{{ url_for('messages_page') }}">Newest messages</a>{% endif %}{% if older %}<a href="{{ url_for('messages_page', before=messages[-1].id) }}">Older messages →</a>{% endif %}</p>{% endif %}
+    </div>
+
+    <section class="upload-panel" aria-labelledby="replies-title"><div><h2 id="replies-title">Quick replies</h2><p>The TV shows these as one-tap answers.<br>Up to 18 characters each. The TV’s buttons leave out emoji, but the card it sends has them.</p></div>
+      <form id="replies-form" method="post" action="{{ url_for('save_replies') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="reply-fields">{% for number in range(4) %}<input type="text" name="reply" maxlength="18" value="{{ quick_replies[number] if number < quick_replies|length }}" aria-label="Quick reply {{ number + 1 }}">{% endfor %}</div><button class="button olive">Save replies</button><p class="message-note" role="status"></p></form>
+    </section>
+    {% if weather %}<p class="message-weather">On the TV clock: {% for name, reading in weather if reading %}{{ name }} {{ reading.temperature }}°{% if reading.words %}, {{ reading.words }}{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}. <a href="https://open-meteo.com/">{{ weather_credit }}</a></p>{% endif %}
