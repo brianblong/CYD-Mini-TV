@@ -9,7 +9,7 @@ private signing material, deployment addresses, and machine-specific settings.
 | Part | Purpose | Current state |
 | --- | --- | --- |
 | Firmware | Runs the display, joins Wi-Fi, downloads frames, retains an offline image, reports status, and supports signed OTA updates | Functional and previously validated on the ST7789 board profile. Version is `1.0.2` (`10002`). Public builds use blank example settings; real settings belong only in ignored/private files. |
-| Enclosure | Printable retro-TV housing, back, knobs, antennas, fasteners, and fit tests | Prototype V3 is the current design. Its integrated threaded posts were physically tested successfully. V3 reuses the V2 exterior and back geometry. Print the fit coupon before the full housing. |
+| Enclosure | Printable retro-TV housing, back, knobs, antennas, fasteners, and fit tests | Prototype V3 is the current design. Its integrated threaded posts were physically tested successfully. V3 reuses the V2 exterior and back geometry. |
 | Homelab | Flask photo portal, NGINX boundary, image preparation, device endpoints, status, and per-device firmware delivery | Core portal and device protocol are implemented and tested. Chantilly lace portrait borders and the legacy portrait conversion are included. See [homelab status](docs/homelab/STATUS.md). |
 
 ## Firmware state
@@ -25,9 +25,7 @@ private signing material, deployment addresses, and machine-specific settings.
   `cyd-st7789-4m-v1`.
 - Normal server traffic uses verified HTTPS on port 443 with per-device Basic
   Auth. Redirects are disabled.
-- The display keeps its current frame through temporary network/server failure.
-- OTA packages use SHA-256 plus ECDSA P-256 signatures and rollback/self-test
-  behavior.
+- OTA packages are signed, with rollback. Neither is proven on a real TV yet.
 
 ## Enclosure state
 
@@ -37,8 +35,7 @@ private signing material, deployment addresses, and machine-specific settings.
 - The screen glass is intended to sit flush with the front.
 - The cable opening, ventilation, knobs, and antennas are modeled.
 - A slotted-head printed-screw variant exists with a Bambu-style `.3mf` plate project.
-- Printer/material tolerances remain important; use the fit coupon and test
-  spacers before committing to a full print.
+- Print the fit coupon before a full print.
 
 ## Homelab state
 
@@ -46,8 +43,7 @@ private signing material, deployment addresses, and machine-specific settings.
 - Tailscale Funnel terminates public HTTPS; NGINX verifies Basic Auth, overwrites
   the trusted device-identity header, and proxies to Flask.
 - Uploaded images are converted to exact 320 x 240 RGB565 frames.
-- The ordered catalogue, current frame, and device status are persisted outside
-  the source tree.
+- The catalogue and device status are stored outside the source tree.
 - Production storage and firmware releases are mounted into the container;
   Flask port 8000 must remain private.
 - Portraits get Chantilly lace on the sides, now black on charcoal. Live since
@@ -55,11 +51,15 @@ private signing material, deployment addresses, and machine-specific settings.
 - All 45 saved portraits were converted the same day. The backups from before the
   change are only on the server itself.
 
+## Messages and drawings
+
+- Planned, not built. See [the plan](docs/messaging/PLAN.md) and its mockups.
+- Next: Brian picks a page design, then the touch test on the Home TV. The test
+  needs the computer with PlatformIO, the private settings and USB.
+
 ## Move preparation
 
 See [docs/HANDOFF.md](docs/HANDOFF.md) for the source and private-data inventory.
-The generated release archive and local Python environment remain ignored and
-can be rebuilt. Check `git status` on the destination after cloning.
 
 ## Next five steps
 
