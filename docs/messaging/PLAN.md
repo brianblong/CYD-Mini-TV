@@ -129,12 +129,13 @@ Good later additions:
 
 Left out: live two-way drawing. The connection is too slow for it to feel good.
 
-## Choices for Brian
+## Decided by Brian, 2026-12-26
 
-1. **Page design.** Recommended: A, Draw on the television.
-2. **Notice.** Recommended: the envelope.
-3. **Touch library.** Recommended: add `XPT2046_Touchscreen`, pinned to one version.
-   The display library can't read this touch chip, because it's on separate wires.
+1. **Page design:** A, Draw on the television.
+2. **Notice:** the envelope.
+
+Still open: which extra features to add, and which touch library. See
+[extra features](IDEAS.md), which also changes the touch library recommendation.
 
 ## Not checked
 

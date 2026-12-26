@@ -53,9 +53,9 @@ private signing material, deployment addresses, and machine-specific settings.
 
 ## Messages and drawings
 
-- Planned, not built. See [the plan](docs/messaging/PLAN.md) and its mockups.
-- Next: Brian picks a page design, then the touch test on the Home TV. The test
-  needs the computer with PlatformIO, the private settings and USB.
+- Planned, not built. See [the plan](docs/messaging/PLAN.md) and
+  [extra features](docs/messaging/IDEAS.md). Page design A and the envelope are chosen.
+- Next: Brian picks the extras, then the touch test on the Home TV over USB.
 
 ## Move preparation
 
