@@ -43,13 +43,11 @@ private signing material, deployment addresses, and machine-specific settings.
 - Tailscale Funnel terminates public HTTPS; NGINX verifies Basic Auth, overwrites
   the trusted device-identity header, and proxies to Flask.
 - Uploaded images are converted to exact 320 x 240 RGB565 frames.
-- The catalogue and device status are stored outside the source tree.
-- Production storage and firmware releases are mounted into the container;
-  Flask port 8000 must remain private.
+- Photos, status and firmware releases are mounted into the container, outside the source
+  tree. Flask port 8000 must remain private.
 - Portraits get Chantilly lace on the sides, now black on charcoal. Live since
   2026-12-25 (image `mini-tv-portal:chantilly-black-1`), and approved by Brian.
-- All 45 saved portraits were converted the same day. The backups from before the
-  change are only on the server itself.
+- All 45 saved portraits were converted that day. The earlier copies are only on the server.
 
 ## Touch update (messages, drawing, clock and weather)
 
