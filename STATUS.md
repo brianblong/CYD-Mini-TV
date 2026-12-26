@@ -57,8 +57,7 @@ private signing material, deployment addresses, and machine-specific settings.
 - Next: Brian reviews the page. Then step 1 (touch test) and step 3 (TV home screen).
 - Going live needs a new image (its build is untested), the new NGINX file, and time
   zones and locations in the private `portal.env`.
-- Waiting on Brian: `libfribidi0` in the image or not (skin tones and flags), and a photo
-  of the back of the Home TV's board for step 1.
+- Waiting on Brian: a photo of the back of the Home TV's board, for step 1.
 
 ## Next five steps for the move
 

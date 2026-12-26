@@ -43,8 +43,8 @@ copying it so the database and cards match.
 
 - `cards.py` draws the cards, `store.py` holds the database, `weather.py` does the clock and
   weather. [DEVICE_PROTOCOL.md](DEVICE_PROTOCOL.md) lists the TV routes.
-- The image installs Liberation Serif for letters and Noto Color Emoji. Without `libfribidi0`
-  in the image, joined emoji fall back to their parts: no skin tones, and flags as letters.
+- The image installs Liberation Serif for letters and Noto Color Emoji, plus
+  `libfribidi0` to join emoji parts. Without it, skin tones are lost and flags show as letters.
 - Names on messages aren't proof of who sent them, because everyone shares one password.
 - Everyone who can sign in sees every message, including those between the TVs.
 

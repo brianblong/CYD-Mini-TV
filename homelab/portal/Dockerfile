@@ -5,9 +5,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Message cards need letters with accents, and color emoji.
+# Message cards need letters with accents, and color emoji. libfribidi0 lets Pillow join
+# emoji parts, such as skin tones and flags.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends fonts-liberation fonts-noto-color-emoji \
+    && apt-get install -y --no-install-recommends fonts-liberation fonts-noto-color-emoji libfribidi0 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
