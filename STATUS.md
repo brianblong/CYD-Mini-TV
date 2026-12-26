@@ -53,9 +53,9 @@ private signing material, deployment addresses, and machine-specific settings.
 
 ## Touch update (messages, drawing, clock and weather)
 
-- Scope is chosen and ships as one update. Not built. See [the plan](docs/messaging/PLAN.md).
-- Next: a photo of the back of the Home TV's board, then step 1 (touch test over USB)
-  and step 2 (website), in either order.
+- Scope is chosen and ships as one update. See [the plan](docs/messaging/PLAN.md).
+- Now: step 2 (website), on branch `messaging-website`, made from `messaging-plan`.
+- Waiting on Brian: a photo of the back of the Home TV's board, for step 1 (touch test).
 
 ## Move preparation
 
