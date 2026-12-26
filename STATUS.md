@@ -58,8 +58,7 @@ private signing material, deployment addresses, and machine-specific settings.
 - Step 1 (touch test) is on branch `touch-test`: a stand-alone test and a one-hour photo check.
   Both compile here (`~/.venvs/platformio/bin/pio`), but neither has been tried on a TV.
   Next: back up the Home TV, then follow [the test steps](firmware/touch_test/README.md).
-- Brian's boards should have a speaker socket, going by the seller's photo. The touch chip is
-  unconfirmed. The listing says ILI9341, but ST7789 works. Buy no speaker yet.
+- The boards' touch chip and speaker socket are unconfirmed. Keep ST7789. Buy no speaker yet.
 
 ## Next five steps for the move
 
