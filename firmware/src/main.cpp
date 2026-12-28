@@ -6,6 +6,7 @@
 #include "tv_settings.h"
 #include "server_connection.h"
 #include "player.h"
+#include "memory_report.h"
 #include "firmware_version.h"
 #ifdef MINI_TV_TOUCH_SOAK
 #include "touch_soak.h"
@@ -211,6 +212,7 @@ void setup() {
 #ifdef MINI_TV_TOUCH_SOAK
   touch_soak::begin();
 #endif
+  memory_report::begin();
   server_connection::begin();
   startWifi();
   esp_task_wdt_init(30, true);
@@ -221,6 +223,7 @@ void loop() {
   esp_task_wdt_reset();
   updateWifi();
   server_connection::update();
+  memory_report::update();
 #ifdef MINI_TV_TOUCH_SOAK
   if (player::drawReady(tft)) touch_soak::onPhoto();
   touch_soak::update(tft);
