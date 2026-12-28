@@ -57,8 +57,9 @@ private signing material, deployment addresses, and machine-specific settings.
   and the live site's personal wording kept. The plan launches it with the TV software.
 - Step 1 (touch test) is on branch `touch-test`: a stand-alone test and a one-hour photo check.
   Both compile here (`~/.venvs/platformio/bin/pio`), but neither has been tried on a TV.
-  Next: back up the Home TV, then follow [the test steps](firmware/touch_test/README.md).
-- The boards' touch chip and speaker socket are unconfirmed. Keep ST7789. Buy no speaker yet.
+  The Home TV's full backup is saved and verified in the private copy (2026-12-28).
+  Next: run [test 1](firmware/touch_test/README.md) on it.
+- The boards' touch chip and speaker socket are unconfirmed. Keep ST7789; no speaker yet.
 
 ## Next five steps for the move
 

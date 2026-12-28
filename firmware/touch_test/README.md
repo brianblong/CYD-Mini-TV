@@ -17,6 +17,9 @@ Do this on the computer with PlatformIO, with only the Home TV plugged in. The b
 the TV's firmware, settings and saved photo, **including the Wi-Fi and TV passwords**. Keep
 it in the private copy, never in this repo.
 
+Hold the BOOT button on the back before starting each backup, restore or upload, and let go
+once it says "Chip is ESP32". The Home TV doesn't enter download mode by itself.
+
 Run these from `firmware/`. Replace `COM3` with the TV's port and `BACKUP` with a full path
 in the private copy, ending in `home-tv-before-touch.bin`.
 
