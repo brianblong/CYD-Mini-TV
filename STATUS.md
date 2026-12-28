@@ -34,8 +34,7 @@ private signing material, deployment addresses, and machine-specific settings.
 - V3 integrates printed threads, removing the eight separate V2 nuts.
 - The screen glass is intended to sit flush with the front.
 - The cable opening, ventilation, knobs, and antennas are modeled.
-- A slotted-head printed-screw variant exists with a Bambu-style `.3mf` plate project.
-- Print the fit coupon before a full print.
+- A slotted printed-screw variant has a `.3mf` project. Print the fit coupon first.
 
 ## Homelab state
 
@@ -57,8 +56,9 @@ private signing material, deployment addresses, and machine-specific settings.
   and the live site's personal wording kept. The plan launches it with the TV software.
 - Step 1 is on branch `touch-test`: a stand-alone touch test and a one-hour photo check.
   Both passed on the Home TV on 2026-12-28. See [the results](firmware/touch_test/README.md).
-  Memory fell below 1 KB in that hour. Find out why before step 3. Drawing must join points
-  into lines. The Home TV's backup is restored and photos change again. Buy no speaker yet.
+  The Home TV is back on its normal firmware; photos and check-ins work. Before step 3's
+  screens, make the firmware report its lowest free memory: the hour test read under 1 KB,
+  unexplained. Drawing must join points into lines. Buy no speaker yet.
 
 ## Next five steps for the move
 

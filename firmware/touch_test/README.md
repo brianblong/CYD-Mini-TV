@@ -93,9 +93,21 @@ Home TV, 2026-12-28, by finger instead of a stylus:
 | Least memory left | **Under 1 KB** (shown as `0K`). See below |
 
 The memory figure adds up the lowest point of each memory area, which may not have happened
-at the same moment, so the real low may be higher. Touch adds only about 80 bytes of fixed
-memory, so the normal player may already run this low. That hasn't been measured. Find out
-before adding the new screens.
+at the same moment, so the real low may be higher.
+
+The normal firmware was then watched for 19 minutes on the same TV, after its backup was
+restored. Every photo download and check-in shown succeeded, and memory didn't shrink over time:
+
+| Moment | Free memory |
+| --- | --- |
+| Between connections | About 75 KB |
+| Secure connection open | Mostly 19 to 26 KB; largest single piece 6.9 KB |
+
+So each secure connection takes about 50 KB, and one is open or opening most of the time.
+These are readings at single moments and none came near 1 KB, so the dip in the one-hour
+test is still unexplained. It may be a brief peak while a connection is being set up, but
+that's a guess. The normal firmware doesn't report its lowest point. Before adding the new
+screens, make it report that, then measure it again.
 
 ## Notes
 
