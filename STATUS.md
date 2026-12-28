@@ -56,9 +56,9 @@ private signing material, deployment addresses, and machine-specific settings.
   is untested), the new NGINX file, time zones and locations in the private `portal.env`,
   and the live site's personal wording kept. The plan launches it with the TV software.
 - Step 1 is on branch `touch-test`: a stand-alone touch test and a one-hour photo check.
-  The first passed on the Home TV on 2026-12-28 (worst spot 6.7 of 10 pixels, by finger).
-  The Home TV still runs it. Next: [the hour check](firmware/touch_test/README.md), then restore
-  the verified backup. The drawing screen must join points into lines. Buy no speaker yet.
+  Both passed on the Home TV on 2026-12-28. See [the results](firmware/touch_test/README.md).
+  Memory fell below 1 KB in that hour. Find out why before step 3. Drawing must join points
+  into lines. Next: restore the Home TV's verified backup. Buy no speaker yet.
 
 ## Next five steps for the move
 

@@ -55,7 +55,8 @@ Don't hold it while plugging in the TV.
 ## Test 2: photos for an hour
 
 Copy the real `secrets.h` and `ota_public_key.h` from the private copy into `include/`. Git
-ignores both. This build always uses the home Wi-Fi and the `tv-local` account, so it needs
+ignores both. The Wi-Fi name must be a 2.4 GHz network; the TV can't see 5 GHz ones. This
+build always uses the home Wi-Fi and the `tv-local` account, so it needs
 `TV_LOCAL_SERVER_PASSWORD` in `secrets.h`. Upload `cyd_st7789_touch_soak`. Delete both copied
 files when the test is over.
 
@@ -88,7 +89,13 @@ Home TV, 2026-12-28, by finger instead of a stylus:
 | Accuracy | Pass. Off by 2.6 (top left), 6.7 (top right), 4.7 (bottom right), 5.2 (bottom left) and 5.6 (center) pixels |
 | Brightness, beep and buttons | Brian reports they all work. No speaker is fitted, so sound itself is untested |
 | Drawing | Follows the finger, but looks dotted: the test draws one dot per reading. The real drawing screen must join the points into lines |
-| Photos for an hour | Not run yet |
+| Photos for an hour | Pass. 61 minutes without a restart, 220 photos, longest gap 58 seconds, 3 presses |
+| Least memory left | **Under 1 KB** (shown as `0K`). See below |
+
+The memory figure adds up the lowest point of each memory area, which may not have happened
+at the same moment, so the real low may be higher. Touch adds only about 80 bytes of fixed
+memory, so the normal player may already run this low. That hasn't been measured. Find out
+before adding the new screens.
 
 ## Notes
 
