@@ -11,6 +11,9 @@
 #ifdef MINI_TV_TOUCH_SOAK
 #include "touch_soak.h"
 #endif
+#ifdef MINI_TV_MEMORY_TRACE
+#include "memory_trace.h"
+#endif
 #define MINI_TV_STRINGIFY_INNER(x) #x
 #define MINI_TV_STRINGIFY(x) MINI_TV_STRINGIFY_INNER(x)
 const char kReleaseMarker[] = "MINITV:" MINI_TV_HARDWARE ":" MINI_TV_STRINGIFY(MINI_TV_VERSION);
@@ -214,6 +217,9 @@ void setup() {
 #endif
   memory_report::begin();
   server_connection::begin();
+#ifdef MINI_TV_MEMORY_TRACE
+  memory_trace::begin();
+#endif
   startWifi();
   esp_task_wdt_init(30, true);
   esp_task_wdt_add(nullptr);
@@ -224,6 +230,9 @@ void loop() {
   updateWifi();
   server_connection::update();
   memory_report::update();
+#ifdef MINI_TV_MEMORY_TRACE
+  memory_trace::update();
+#endif
 #ifdef MINI_TV_TOUCH_SOAK
   if (player::drawReady(tft)) touch_soak::onPhoto();
   touch_soak::update(tft);

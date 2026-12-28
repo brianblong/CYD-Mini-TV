@@ -29,8 +29,7 @@ private signing material, deployment addresses, and machine-specific settings.
 
 ## Enclosure state
 
-- Prototype V3 is recommended. Four M3 x 4 mm screws retain the PCB; four M3 x 10 mm screws retain the back.
-- V3 integrates printed threads, removing the eight separate V2 nuts.
+- Prototype V3 is recommended. Four M3 x 4 mm screws hold the PCB and four M3 x 10 mm the back, in printed threads.
 - The glass should sit flush. Cable opening, vents, knobs and antennas are modeled.
 - A slotted printed-screw variant has a `.3mf` project. Print the fit coupon first.
 
@@ -55,8 +54,10 @@ private signing material, deployment addresses, and machine-specific settings.
   Drawing must join points into lines. Buy no speaker yet.
 - **Memory blocks step 3.** Branch `memory-report` prints the lowest free memory. In a 66-minute
   run on 2026-12-28 it really fell below 1 KB in 36 minutes, and 13 connections in a row failed for
-  lack of memory ([results](firmware/touch_test/README.md#results)). Next: find what takes it, then fix it.
-- The Home TV is on USB at the Proxmox node and still runs the test build. Restore its backup when done.
+  lack of memory. Cause: bursts of incoming Wi-Fi data, which may use up to 74 KB
+  ([results](firmware/touch_test/README.md#results)). Next: lower that limit and repeat the hour.
+- The Home TV is on USB at the Proxmox node and still runs `cyd_st7789_memory_trace`. Restore its
+  backup when done, then delete the copied settings, builds and backup from both servers.
 - When both TVs get the touch update, change both Wi-Fi passwords and both TV logins too.
 
 ## Next five steps for the move

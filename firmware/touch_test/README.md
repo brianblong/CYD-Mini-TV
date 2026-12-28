@@ -121,7 +121,19 @@ The one-hour build with the [memory report](../README.md#memory-report), on the 
 - **They may be causing failures.** For about 50 seconds, 13 connections in a row failed with
   SSL error -32512 (out of memory). About 67 KB was free, but the largest piece was only
   32 KB, so the memory was broken into pieces. It was 57 KB just after startup. It recovered by itself. Longest photo gap: 69 seconds.
-- What takes the memory is still unknown. Photos otherwise loaded normally: 206 shown.
+- Photos otherwise loaded normally: 206 shown.
+
+**Cause: bursts of incoming Wi-Fi data.** A 12-minute run of `cyd_st7789_memory_trace`, which
+prints the latest memory requests when memory runs low or a request fails, caught 33 cases. Each
+was set off by the Wi-Fi software asking for a buffer for incoming data; in 32 the request failed.
+
+- At startup it took 28 buffers of 2,308 bytes in 4 ms, about 65 KB, leaving 728 bytes.
+- The Arduino Wi-Fi setup allows 32 of these buffers, about 74 KB. That is about all the TV has
+  free, and far more than the 15 to 26 KB left while a secure connection is open.
+- Lowering that limit is the likely fix. It is untested. Too low could slow or stop downloads.
+- Not known: what the incoming data is. It arrived about every 0.3 seconds, which suggests
+  messages the router sends to every device. The 13 failed connections didn't happen again in
+  this run, so the link to the bursts is likely but not proven.
 
 ## Notes
 
