@@ -52,12 +52,11 @@ private signing material, deployment addresses, and machine-specific settings.
   and the live site's personal wording kept. The plan launches it with the TV software.
 - Step 1 is merged to `main`: a stand-alone touch test and a one-hour photo check.
   Both passed on the Home TV on 2026-12-28. See [the results](firmware/touch_test/README.md).
-  The Home TV is back on its normal firmware; photos and check-ins work. Drawing must join
-  points into lines. Buy no speaker yet.
-- Before step 3's screens, explain why the hour test read under 1 KB free. Branch
-  `memory-report` makes the firmware print its lowest memory and what it was doing then
-  ([how to read it](firmware/README.md#memory-report)). It compiles but hasn't run on a TV.
-  Next: one hour on the Home TV over USB with `cyd_st7789_touch_soak`, the build that dipped.
+  Drawing must join points into lines. Buy no speaker yet.
+- **Memory blocks step 3.** Branch `memory-report` prints the lowest free memory. In a 66-minute
+  run on 2026-12-28 it really fell below 1 KB in 36 minutes, and 13 connections in a row failed for
+  lack of memory ([results](firmware/touch_test/README.md#results)). Next: find what takes it, then fix it.
+- The Home TV is on USB at the Proxmox node and still runs the test build. Restore its backup when done.
 - When both TVs get the touch update, change both Wi-Fi passwords and both TV logins too.
 
 ## Next five steps for the move

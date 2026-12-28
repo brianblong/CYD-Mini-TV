@@ -109,6 +109,20 @@ test is still unexplained. It may be a brief peak while a connection is being se
 that's a guess. The normal firmware doesn't report its lowest point. Before adding the new
 screens, make it report that, then measure it again.
 
+### Memory run, 2026-12-28
+
+The one-hour build with the [memory report](../README.md#memory-report), on the Home TV for
+66 minutes without a restart:
+
+- **The dips are real.** The lowest real total was 248 bytes, 907 ms into a photo connection.
+  It fell below 1 KB in 36 of the 66 minutes, and below 4 KB in 65, so it isn't only a startup problem.
+- They came during photo connections, check-ins and update checks, plus once at 8 seconds
+  before any secure connection, when about 72 KB was free just afterward.
+- **They may be causing failures.** For about 50 seconds, 13 connections in a row failed with
+  SSL error -32512 (out of memory). About 67 KB was free, but the largest piece was only
+  32 KB, so the memory was broken into pieces. It was 57 KB just after startup. It recovered by itself. Longest photo gap: 69 seconds.
+- What takes the memory is still unknown. Photos otherwise loaded normally: 206 shown.
+
 ## Notes
 
 - The touch pins come from the [community pin list](https://github.com/witnessmenow/ESP32-Cheap-Yellow-Display/blob/main/PINS.md):
