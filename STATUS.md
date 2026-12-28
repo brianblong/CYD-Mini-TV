@@ -32,8 +32,7 @@ private signing material, deployment addresses, and machine-specific settings.
 - Prototype V3 is recommended.
 - Four M3 x 4 mm screws retain the PCB; four M3 x 10 mm screws retain the back.
 - V3 integrates printed threads, removing the eight separate V2 nuts.
-- The screen glass is intended to sit flush with the front.
-- The cable opening, ventilation, knobs, and antennas are modeled.
+- The glass should sit flush. Cable opening, vents, knobs and antennas are modeled.
 - A slotted printed-screw variant has a `.3mf` project. Print the fit coupon first.
 
 ## Homelab state
@@ -59,6 +58,7 @@ private signing material, deployment addresses, and machine-specific settings.
   The Home TV is back on its normal firmware; photos and check-ins work. Before step 3's
   screens, make the firmware report its lowest free memory: the hour test read under 1 KB,
   unexplained. Drawing must join points into lines. Buy no speaker yet.
+- When both TVs get the touch update, change both Wi-Fi passwords and both TV logins too.
 
 ## Next five steps for the move
 
