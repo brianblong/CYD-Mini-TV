@@ -236,10 +236,10 @@ void begin() {
     Serial.println("[Player] Could not start network worker.");
 }
 
-void drawReady(TFT_eSPI& display) {
-  if (!readyQueue || (displayed && millis() - lastDisplay < 5000)) return;
+bool drawReady(TFT_eSPI& display) {
+  if (!readyQueue || (displayed && millis() - lastDisplay < 5000)) return false;
   uint8_t token;
-  if (xQueueReceive(readyQueue, &token, 0) != pdTRUE) return;
+  if (xQueueReceive(readyQueue, &token, 0) != pdTRUE) return false;
   // Wire-format RGB565 is already big-endian; do not swap again.
   display.setSwapBytes(false);
   for (size_t i = 0; i < kBlocks; ++i) {
@@ -251,6 +251,7 @@ void drawReady(TFT_eSPI& display) {
   lastDisplay = millis();
   displayed = true;
   xQueueSend(freeQueue, &token, 0);
+  return true;
 }
 
 bool healthy() { return displayed && serverVerified; }

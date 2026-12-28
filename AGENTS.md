@@ -18,7 +18,7 @@ Run from the repo root, in a Python virtual environment.
 - Portal script: `node --check homelab/portal/static/portal.js`
 - Firmware tool tests: `python -m unittest discover -s firmware/tools -p "test_*.py"`
 - Firmware compile, from `firmware/`: `pio run -e cyd_st7789_check`
-  (needs PlatformIO; not run on the Linux server)
+  (on the Linux server, PlatformIO is `~/.venvs/platformio/bin/pio`)
 - Case: `enclosure/prototype_v3/build.ps1` (needs PowerShell and OpenSCAD; not run
   on the Linux server)
 

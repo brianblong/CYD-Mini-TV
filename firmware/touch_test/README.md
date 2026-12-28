@@ -1,0 +1,119 @@
+# Touch test for the Home TV
+
+Step 1 of [the touch update](../../docs/messaging/PLAN.md). Two programs, because neither
+proves everything alone.
+
+| PlatformIO environment | What it is | What it proves | What it doesn't |
+| --- | --- | --- | --- |
+| `cyd_st7789_touch_test` | Stand-alone test. No Wi-Fi or settings | The touch chip answers, presses land within 10 pixels, five brightness steps work, GPIO26 beeps if a speaker is fitted | Anything about photos |
+| `cyd_st7789_touch_soak` | The normal player, also reading touch 50 times a second. Needs the real settings | Photos keep loading for an hour while touch is read | Accuracy, brightness or sound |
+
+Neither program changes the partition map. The first saves nothing on the TV. The second
+saves an offline photo now and then, as the normal player does. Never release either one.
+
+## Before flashing: full backup
+
+Do this on the computer with PlatformIO, with only the Home TV plugged in. The backup holds
+the TV's firmware, settings and saved photo, **including the Wi-Fi and TV passwords**. Keep
+it in the private copy, never in this repo.
+
+Hold the BOOT button on the back before starting each backup, restore or upload, and let go
+once it says "Chip is ESP32". The Home TV doesn't enter download mode by itself.
+
+Run these from `firmware/`. Replace `COM3` with the TV's port and `BACKUP` with a full path
+in the private copy, ending in `home-tv-before-touch.bin`.
+
+1. Save the whole 4 MB. If it fails, use `--baud 115200`.
+
+   ```
+   pio pkg exec -p tool-esptoolpy -- esptool.py --chip esp32 --port COM3 --baud 460800 --after no_reset read_flash 0 0x400000 "BACKUP"
+   ```
+
+2. Compare it with the TV. It must say `verify OK (digest matched)`.
+
+   ```
+   pio pkg exec -p tool-esptoolpy -- esptool.py --chip esp32 --port COM3 --baud 460800 verify_flash 0 "BACKUP"
+   ```
+
+Don't go on without that message. Never use **Erase Flash**.
+
+## Test 1: touch, brightness and beep
+
+Upload `cyd_st7789_touch_test`, then open the monitor at 115200 baud.
+
+1. Leave the screen alone while it checks the chip. If it says the chip isn't answering or
+   reads as pressed, take a photo and stop. The bottom line shows the live raw values, where
+   z is pressure: stuck at 0 or 4095 means no working XPT2046 was found on these pins.
+2. Hold a pen cap or stylus on each yellow cross until the next one appears.
+3. Do the same on the five blue crosses. All five must be within 10 pixels.
+4. Draw with the stylus, then a finger. Try Dimmer, Brighter, Beep and Clear. Redo repeats
+   steps 2 and 3. Check that the lowest brightness is readable.
+
+The BOOT button on the back changes brightness and beeps, even if touch doesn't work.
+Don't hold it while plugging in the TV.
+
+## Test 2: photos for an hour
+
+Copy the real `secrets.h` and `ota_public_key.h` from the private copy into `include/`. Git
+ignores both. The Wi-Fi name must be a 2.4 GHz network; the TV can't see 5 GHz ones. This
+build always uses the home Wi-Fi and the `tv-local` account, so it needs
+`TV_LOCAL_SERVER_PASSWORD` in `secrets.h`. Upload `cyd_st7789_touch_soak`. Delete both copied
+files when the test is over.
+
+Press the screen now and then. Each press shows a line until the next photo, such as
+`61 min  214 photos  gap 24s  press 9  21K`. "Gap" is the longest wait between photos, and
+the last number is the least memory left. After an hour it passes if:
+
+- it says 60 minutes or more (a lower number means the TV restarted)
+- the photo count is still rising and the longest gap is under a minute
+- the press count went up when you pressed
+
+## Put the normal firmware back
+
+This returns the TV exactly to how it was, including its settings and saved photo.
+
+```
+pio pkg exec -p tool-esptoolpy -- esptool.py --chip esp32 --port COM3 --baud 460800 write_flash 0 "BACKUP"
+```
+
+Then check that photos change and the website shows the Home TV checking in. If the backup
+is lost, build `cyd_st7789` with the real settings and upload it.
+
+## Results
+
+Home TV, 2026-12-28, by finger instead of a stylus:
+
+| Check | Result |
+| --- | --- |
+| Touch chip | Answers on the expected pins |
+| Accuracy | Pass. Off by 2.6 (top left), 6.7 (top right), 4.7 (bottom right), 5.2 (bottom left) and 5.6 (center) pixels |
+| Brightness, beep and buttons | Brian reports they all work. No speaker is fitted, so sound itself is untested |
+| Drawing | Follows the finger, but looks dotted: the test draws one dot per reading. The real drawing screen must join the points into lines |
+| Photos for an hour | Pass. 61 minutes without a restart, 220 photos, longest gap 58 seconds, 3 presses |
+| Least memory left | **Under 1 KB** (shown as `0K`). See below |
+
+The memory figure adds up the lowest point of each memory area, which may not have happened
+at the same moment, so the real low may be higher.
+
+The normal firmware was then watched for 19 minutes on the same TV, after its backup was
+restored. Every photo download and check-in shown succeeded, and memory didn't shrink over time:
+
+| Moment | Free memory |
+| --- | --- |
+| Between connections | About 75 KB |
+| Secure connection open | Mostly 19 to 26 KB; largest single piece 6.9 KB |
+
+So each secure connection takes about 50 KB, and one is open or opening most of the time.
+These are readings at single moments and none came near 1 KB, so the dip in the one-hour
+test is still unexplained. It may be a brief peak while a connection is being set up, but
+that's a guess. The normal firmware doesn't report its lowest point. Before adding the new
+screens, make it report that, then measure it again.
+
+## Notes
+
+- The touch pins come from the [community pin list](https://github.com/witnessmenow/ESP32-Cheap-Yellow-Display/blob/main/PINS.md):
+  clock 25, data in 32, select 33, data out 39.
+- `XPT2046_Bitbang_Slim` is GPL-3.0. That adds duties if built firmware is ever shared,
+  which this project already forbids because it contains passwords.
+- The library's own scaling sends a press past the left or top edge to the opposite side, so
+  only its raw values are used.

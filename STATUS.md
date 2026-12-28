@@ -32,10 +32,8 @@ private signing material, deployment addresses, and machine-specific settings.
 - Prototype V3 is recommended.
 - Four M3 x 4 mm screws retain the PCB; four M3 x 10 mm screws retain the back.
 - V3 integrates printed threads, removing the eight separate V2 nuts.
-- The screen glass is intended to sit flush with the front.
-- The cable opening, ventilation, knobs, and antennas are modeled.
-- A slotted-head printed-screw variant exists with a Bambu-style `.3mf` plate project.
-- Print the fit coupon before a full print.
+- The glass should sit flush. Cable opening, vents, knobs and antennas are modeled.
+- A slotted printed-screw variant has a `.3mf` project. Print the fit coupon first.
 
 ## Homelab state
 
@@ -52,12 +50,15 @@ private signing material, deployment addresses, and machine-specific settings.
 ## Touch update (messages, drawing, clock and weather)
 
 - Scope is chosen and ships as one update. See [the plan](docs/messaging/PLAN.md).
-- Step 2 (website) is built and tested locally on branch `messaging-website`, made from
-  `messaging-plan`. Neither branch is pushed, and nothing is live.
-- Next: Brian reviews the page. Then step 1 (touch test) and step 3 (TV home screen).
-- Going live needs a new image (its build is untested), the new NGINX file, and time
-  zones and locations in the private `portal.env`.
-- Waiting on Brian: a photo of the back of the Home TV's board, for step 1.
+- Step 2 (website) is merged to `main` but not live. Going live needs a new image (its build
+  is untested), the new NGINX file, time zones and locations in the private `portal.env`,
+  and the live site's personal wording kept. The plan launches it with the TV software.
+- Step 1 is on branch `touch-test`: a stand-alone touch test and a one-hour photo check.
+  Both passed on the Home TV on 2026-12-28. See [the results](firmware/touch_test/README.md).
+  The Home TV is back on its normal firmware; photos and check-ins work. Before step 3's
+  screens, make the firmware report its lowest free memory: the hour test read under 1 KB,
+  unexplained. Drawing must join points into lines. Buy no speaker yet.
+- When both TVs get the touch update, change both Wi-Fi passwords and both TV logins too.
 
 ## Next five steps for the move
 
