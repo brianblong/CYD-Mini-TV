@@ -54,8 +54,10 @@ Don't hold it while plugging in the TV.
 
 ## Test 2: photos for an hour
 
-Copy the Home TV's real `secrets.h` and `ota_public_key.h` from the private copy into
-`include/`. Git ignores both. Upload `cyd_st7789_touch_soak`.
+Copy the real `secrets.h` and `ota_public_key.h` from the private copy into `include/`. Git
+ignores both. This build always uses the home Wi-Fi and the `tv-local` account, so it needs
+`TV_LOCAL_SERVER_PASSWORD` in `secrets.h`. Upload `cyd_st7789_touch_soak`. Delete both copied
+files when the test is over.
 
 Press the screen now and then. Each press shows a line until the next photo, such as
 `61 min  214 photos  gap 24s  press 9  21K`. "Gap" is the longest wait between photos, and
@@ -78,7 +80,15 @@ is lost, build `cyd_st7789` with the real settings and upload it.
 
 ## Results
 
-Nothing has been tried on a real TV yet.
+Home TV, 2026-12-28, by finger instead of a stylus:
+
+| Check | Result |
+| --- | --- |
+| Touch chip | Answers on the expected pins |
+| Accuracy | Pass. Off by 2.6 (top left), 6.7 (top right), 4.7 (bottom right), 5.2 (bottom left) and 5.6 (center) pixels |
+| Brightness, beep and buttons | Brian reports they all work. No speaker is fitted, so sound itself is untested |
+| Drawing | Follows the finger, but looks dotted: the test draws one dot per reading. The real drawing screen must join the points into lines |
+| Photos for an hour | Not run yet |
 
 ## Notes
 

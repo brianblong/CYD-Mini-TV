@@ -55,10 +55,10 @@ private signing material, deployment addresses, and machine-specific settings.
 - Step 2 (website) is merged to `main` but not live. Going live needs a new image (its build
   is untested), the new NGINX file, time zones and locations in the private `portal.env`,
   and the live site's personal wording kept. The plan launches it with the TV software.
-- Step 1 (touch test) is on branch `touch-test`: a stand-alone test and a one-hour photo check.
-  Both compile here (`~/.venvs/platformio/bin/pio`), but neither has been tried on a TV.
-  Home TV backup verified 2026-12-28. Next: run [test 1](firmware/touch_test/README.md).
-- The boards' touch chip and speaker socket are unconfirmed. Keep ST7789; no speaker yet.
+- Step 1 is on branch `touch-test`: a stand-alone touch test and a one-hour photo check.
+  The first passed on the Home TV on 2026-12-28 (worst spot 6.7 of 10 pixels, by finger).
+  The Home TV still runs it. Next: [the hour check](firmware/touch_test/README.md), then restore
+  the verified backup. The drawing screen must join points into lines. Buy no speaker yet.
 
 ## Next five steps for the move
 
