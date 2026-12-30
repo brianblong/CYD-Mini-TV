@@ -166,6 +166,29 @@ dropping group messages that a router sends to each device by name.
 The refused buffers were never looked at, so what was in them is a guess. The filter hasn't been
 tried on the Away TV's network.
 
+### The screens, 2026-12-30
+
+The Home TV with scripted presses sent over USB (`tools/ui_driver.py`), talking to a throwaway
+copy of the website (`tools/ui_portal.py`) with sample pictures. All passed:
+
+| Check | Result |
+| --- | --- |
+| Every screen, reading, replying, drawing, replay, clock, photo swipes | Work, checked in screenshots |
+| Sending with a lost connection, a busy website, or a restart right after Send | Each arrived exactly once |
+| Unfinished drawing after a restart | Still there |
+| Offline, one-photo and empty albums | The saved or only photo comes back |
+| A press stuck for a minute | Ignored; the next tap works |
+| The largest drawing allowed, widest pen | Repaints in 12 seconds without a restart |
+| Altered update | Rejected |
+| Good update | Installed and confirmed |
+| Update that never shows a photo | Undone after 181 seconds and not tried again |
+
+The updates used a throwaway key, the test website and the new firmware as the updater. They don't
+prove an update from 1.0.2, with the real key, or from the live website.
+
+Not tested: real fingers on the new screens, the setup crosses, how drawing feels, sound, colors
+on the panel, the live website's new routes, and the Away TV or its network.
+
 ## Notes
 
 - The touch pins come from the [community pin list](https://github.com/witnessmenow/ESP32-Cheap-Yellow-Display/blob/main/PINS.md):

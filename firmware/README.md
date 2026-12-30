@@ -79,14 +79,15 @@ TV doesn't use as they arrive. [The measurements](touch_test/README.md#results) 
 
 ## Memory report
 
-Every minute the serial monitor shows three `[Memory]` lines, each with the time since
-start and what the network worker was doing:
+Every minute the serial monitor shows four `[Memory]` lines. The first three say when it
+happened and what the network worker was doing:
 
 - **Lowest this minute** and **Lowest since start** are real totals, sampled every
   millisecond. A shorter dip can be missed, so the true low may be slightly lower.
 - **Sum of area lows** adds each memory area's own lowest point, which may not have
   happened together. The true low is never below it. It also shows when it last fell, so
   it catches the timing of dips too short to sample.
+- **Least unused stack** is the smallest spare working space each task has had.
 
 `photo connect` and `check-in` cover finding the server, the secure handshake and the reply.
 Drawing and Wi-Fi run separately, so a dip during `idle` points to them.
