@@ -14,6 +14,9 @@
 #ifdef MINI_TV_MEMORY_TRACE
 #include "memory_trace.h"
 #endif
+#ifdef MINI_TV_WIFI_COUNT
+#include "wifi_count.h"
+#endif
 #define MINI_TV_STRINGIFY_INNER(x) #x
 #define MINI_TV_STRINGIFY(x) MINI_TV_STRINGIFY_INNER(x)
 const char kReleaseMarker[] = "MINITV:" MINI_TV_HARDWARE ":" MINI_TV_STRINGIFY(MINI_TV_VERSION);
@@ -232,6 +235,9 @@ void loop() {
   memory_report::update();
 #ifdef MINI_TV_MEMORY_TRACE
   memory_trace::update();
+#endif
+#ifdef MINI_TV_WIFI_COUNT
+  wifi_count::update();
 #endif
 #ifdef MINI_TV_TOUCH_SOAK
   if (player::drawReady(tft)) touch_soak::onPhoto();
