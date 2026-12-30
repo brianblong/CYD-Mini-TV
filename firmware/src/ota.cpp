@@ -48,7 +48,7 @@ bool getManifest(String& result) {
   auto* stream = http.getStreamPtr();
   result.reserve(size);
   uint32_t started = millis();
-  while (result.length() < static_cast<size_t>(size) && millis() - started < 10000) {
+  while (stream && result.length() < static_cast<size_t>(size) && millis() - started < 10000) {
     if (stream->available()) result += static_cast<char>(stream->read());
     else if (!stream->connected()) break;
     else vTaskDelay(pdMS_TO_TICKS(10));
@@ -85,6 +85,7 @@ void install(uint32_t version, uint32_t size, const String& hashText, const uint
   uint32_t received = 0, started = millis(), active = started;
   bool ok = true;
   auto* stream = http.getStreamPtr();
+  ok = stream;  // Missing if the connection dropped while the flash was being erased.
   while (ok && received < size) {
     int available = stream->available();
     if (available > 0) {
