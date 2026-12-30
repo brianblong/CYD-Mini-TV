@@ -55,7 +55,7 @@ private signing material, deployment addresses, and machine-specific settings.
 - **Memory blocks step 3.** Branch `memory-report` prints the lowest free memory. In a 66-minute
   run on 2026-12-28 it really fell below 1 KB in 36 minutes, and 13 connections in a row failed for
   lack of memory. Cause: bursts of incoming Wi-Fi data, which may use up to 74 KB
-  ([results](firmware/touch_test/README.md#results)). Next: lower that limit and repeat the hour.
+  ([results](firmware/touch_test/README.md#results)). Next: lower that limit and test for 20 minutes.
 - The Home TV is on USB at the Proxmox node and still runs `cyd_st7789_memory_trace`. Restore its
   backup when done, then delete the copied settings, builds and backup from both servers.
 - When both TVs get the touch update, change both Wi-Fi passwords and both TV logins too.
