@@ -2,6 +2,9 @@
 // device discovery. The driver holds a 2.3 KB buffer for each until the network code reads it,
 // so a burst could take all free memory. The linker sends the driver's hook-up here (--wrap in
 // platformio.ini). Runs in the Wi-Fi task, so it must stay quick.
+//
+// So IPv6 and .local names can't work here; nothing uses them. A router that changes its
+// hardware address without dropping Wi-Fi may also go unnoticed for a few minutes.
 #include <Arduino.h>
 #include <esp_netif.h>
 #include <esp_private/wifi.h>
@@ -14,9 +17,12 @@ wifi_rxcb_t deliver = nullptr;
 
 // Keeps everything sent to this TV, address lookups for it, and DHCP answers.
 bool wanted(const uint8_t* d, uint16_t length) {
-  if (!d || length < 14 || !(d[0] & 1)) return true;
-  if (d[0] != 0xff) return false;  // Sent to a group. The TV joins none.
+  if (!d || length < 14) return true;
   const uint16_t type = d[12] << 8 | d[13];
+  // Some routers send group messages to each device by name, so check the IP address too.
+  if (type == 0x0800 && length >= 34 && (d[30] & 0xf0) == 0xe0) return false;
+  if (!(d[0] & 1)) return true;
+  if (d[0] != 0xff) return false;  // Sent to a group. The TV joins none.
   if (type == 0x0806) {  // ARP: "who has this address?"
     if (length < 42) return false;
     static esp_netif_t* station = nullptr;

@@ -16,6 +16,7 @@ struct Counts {
   uint32_t frames[kWho][kKind], bytes[kWho], requests, refused;
   uint32_t burst, burstGroup, burstRequests, burstRefused;  // The largest burst.
   uint32_t burstsOver5, burstsOver10;
+  uint8_t oddProtocol;  // The last "other IPv4" protocol number.
   Port ports[8];  // UDP destination ports of frames sent to a group or every device.
 };
 portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
@@ -31,6 +32,7 @@ void count(const uint8_t* d, uint16_t length) {
   if (type == 0x0800 && length >= 34) {
     const uint8_t protocol = d[23];
     kind = protocol == 6 ? Tcp : protocol == 17 ? Udp : protocol == 2 ? Igmp : OtherIp;
+    if (kind == OtherIp) now.oddProtocol = protocol;
     const size_t udp = 14 + (d[14] & 15) * 4;
     if (kind == Udp && length >= udp + 4) port = d[udp + 2] << 8 | d[udp + 3];
   } else if (type == 0x86dd && length >= 58 && d[20] == 17) port = d[56] << 8 | d[57];
@@ -104,7 +106,7 @@ void update() {
   }
   Serial.print("[Count] shared UDP ports:");
   for (const auto& p : seen.ports) if (p.frames) Serial.printf(" %u x%u", p.number, p.frames);
-  Serial.println();
+  Serial.printf("; last other IPv4 protocol %u\n", seen.oddProtocol);
 }
 }  // namespace wifi_count
 #endif
