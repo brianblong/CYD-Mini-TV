@@ -10,12 +10,16 @@
 #include "settings.h"
 #include "ota.h"
 #include "memory_report.h"
+#ifdef MINI_TV_UI_TEST
+#include "ui_test.h"
+#endif
 
 namespace player {
 namespace {
 using namespace ui_logic;
 constexpr uint32_t kStack = 10240;  // Check "Least unused stack" in the log before lowering it.
 constexpr uint32_t kIdleLinkMs = 50000;  // The proxy closes unused connections after about a minute.
+constexpr size_t kLinkPiece = 17000;  // The TLS library's buffers are 16 KB and a little more.
 enum class Ask : uint8_t { Inbox, Card, Lines, Paper, Previous };
 struct Request { Ask ask; uint8_t ticket; uint32_t id; };
 enum class Use : uint8_t { Nothing, Keep, Send };
@@ -33,6 +37,8 @@ std::atomic<bool> displayed{false}, serverVerified{false}, connected{false}, sen
 std::atomic<uint32_t> replyId{0};
 std::atomic<uint8_t> replyTo{0};
 uint8_t lastTicket = 0;  // Only the screen uses this.
+
+std::atomic<bool> closing{false};
 
 // Only the worker uses the rest.
 struct Link { WiFiClientSecure tls; HTTPClient http; };
@@ -60,13 +66,36 @@ void hangUp() {
 }
 bool keepLink() { return mode == Mode::Messages; }
 
+// A secure connection needs two large pieces of memory at once. The last one's leftovers can be in
+// the way for a moment, so give them time to clear instead of failing.
+bool roomForLink() {
+  void* in = heap_caps_malloc(kLinkPiece, MALLOC_CAP_8BIT);
+  void* out = in ? heap_caps_malloc(kLinkPiece, MALLOC_CAP_8BIT) : nullptr;
+  heap_caps_free(out);
+  heap_caps_free(in);
+  return out != nullptr;
+}
+void waitForMemory() {
+#ifdef MINI_TV_UI_TEST
+  ui_test::squeezeMemory();
+#endif
+  const uint32_t started = millis();
+  bool room;
+  while (!(room = roomForLink()) && millis() - started < 3000) vTaskDelay(pdMS_TO_TICKS(50));
+  if (!room || millis() - started >= 50)
+    Serial.printf("[HTTPS] Waited %lu ms for memory: %s.\n", millis() - started, room ? "enough" : "still too little");
+}
+
 // Sends one request and returns the HTTP code. While messages are open the connection stays
 // up, because a new one takes about nine seconds.
 int call(const char* name, const char* method, const String& path, size_t bodyLength = 0) {
   const bool reused = kept && kept->tls.connected() && millis() - lastUsed < kIdleLinkMs;
   if (kept && !reused) hangUp();
   for (bool again = reused;; again = false) {
-    if (!kept) kept = new Link;
+    if (!kept) {
+      waitForMemory();
+      kept = new Link;
+    }
     connected = true;
     HTTPClient& http = kept->http;
     if (!prepareHttp(http, kept->tls, path)) return -1;
@@ -362,10 +391,52 @@ void heartbeat() {
   Serial.printf("[Server] Check-in HTTP %d.\n", code);
 }
 
+// Work the screen left behind: the picture memory, and quick replies to save.
+saved::Outgoing outgoing;
+bool outgoingWaiting = false;
+uint32_t lastSend = 0;
+void collect() {
+  Return back;
+  if (!ownsFrame && xQueueReceive(freeQueue, &back, 0) == pdTRUE) {
+    returned(back);
+    if (back.use == Use::Send) {
+      outgoingWaiting = saved::waiting(outgoing);
+      lastSend = millis() - 60000;
+    }
+  }
+  if (replyId) {
+    const uint32_t reply = replyId;
+    outgoingWaiting = saved::saveOutgoing(replyTo, reply, 0) && saved::waiting(outgoing);
+    lastSend = millis() - 60000;
+    if (!outgoingWaiting) { sending = false; tell(News::NotSaved); }
+    replyId = 0;
+  }
+}
+
+// Menus put updates off, but not forever: a faulty touch chip could keep opening them.
+#ifdef MINI_TV_UI_TEST
+constexpr uint32_t kOverdueMs = 720000;  // 3 minutes after startup.
+#else
+constexpr uint32_t kOverdueMs = 24 * 3600000UL;
+#endif
+uint32_t lastOta = 0;
+bool overdue() { return millis() - lastOta >= kOverdueMs; }
+// An update is downloaded and wants to restart. Nothing may be left unsaved.
+bool readyToRestart() {
+  collect();
+  if (overdue()) closing = true;  // The screen puts an open drawing away and goes back to photos.
+  if (mode != Mode::Photos && mode != Mode::Clock) return false;
+  Loan unclaimed;  // Lent after the person moved on. It is already in flash.
+  if (!ownsFrame && take(unclaimed)) ownsFrame = true;
+  return !replyId && (ownsFrame || lent.kind != Kind::Paper);
+}
+
 void worker(void*) {
   bool networkReported = false;
-  uint32_t lastBeat = millis() - 30000, lastOta = millis() - 540000, lastPhoto = millis() - 5000;
-  uint32_t lastClock = 0, clockWait = 0, lastRead = millis() - 60000, lastSend = millis() - 60000;
+  uint32_t lastBeat = millis() - 30000, lastPhoto = millis() - 5000;
+  uint32_t lastClock = 0, clockWait = 0, lastRead = millis() - 60000;
+  lastOta = millis() - 540000;
+  lastSend = millis() - 60000;
   uint32_t lastCard = millis() - 60000, lastLook = 0;
   saved::begin();
   String cachedId;
@@ -374,29 +445,15 @@ void worker(void*) {
     loan.id = 1;  // Not part of the order; ask for the first picture on startup.
     lend(loan);
   }
-  saved::Outgoing outgoing;
-  bool outgoingWaiting = saved::waiting(outgoing);
+  outgoingWaiting = saved::waiting(outgoing);
   sending = outgoingWaiting;
   memory_report::step("idle");
   for (;; vTaskDelay(pdMS_TO_TICKS(mode == Mode::Photos ? 100 : 20))) {
-    Return back;
-    if (!ownsFrame && xQueueReceive(freeQueue, &back, 0) == pdTRUE) {
-      returned(back);
-      if (back.use == Use::Send) {
-        outgoingWaiting = saved::waiting(outgoing);
-        lastSend = millis() - 60000;
-      }
-    }
-    if (replyId) {
-      const uint32_t reply = replyId;
-      outgoingWaiting = saved::saveOutgoing(replyTo, reply, 0) && saved::waiting(outgoing);
-      lastSend = millis() - 60000;
-      if (!outgoingWaiting) { sending = false; tell(News::NotSaved); }
-      replyId = 0;
-    }
+    collect();
     const bool online = WiFi.status() == WL_CONNECTED && time(nullptr) >= 1735689600;
     Request request;
-    if (xQueuePeek(requests, &request, 0) == pdTRUE && (ownsFrame || request.ask == Ask::Inbox)) {
+    // An overdue update check goes first, or endless requests could keep it from ever running.
+    if (!(online && overdue()) && xQueuePeek(requests, &request, 0) == pdTRUE && (ownsFrame || request.ask == Ask::Inbox)) {
       if (xQueueReceive(requests, &request, 0) != pdTRUE) continue;
       // The screen may have replaced the request since the check above.
       if (ownsFrame || request.ask == Ask::Inbox) answer(request, online);
@@ -431,11 +488,12 @@ void worker(void*) {
       if (!sendRead(read)) lastRead = millis();
       continue;
     }
-    if (mode == Mode::Menu || mode == Mode::Messages) continue;
+    if ((mode == Mode::Menu || mode == Mode::Messages) && !overdue()) continue;
     // Before the clock and photos, which could otherwise always be due and never let it run.
     if (millis() - lastOta >= 600000) {
       hangUp();
-      ota::check([] { return mode == Mode::Photos || mode == Mode::Clock; });
+      ota::check(readyToRestart);
+      closing = false;
       lastOta = millis();
       continue;
     }
@@ -544,4 +602,5 @@ void clock(Clock& out) {
 }
 uint16_t unread(uint32_t& newest) { newest = unreadId; return unreadCount; }
 bool quiet() { return !connected; }
+bool closeMenus() { return closing; }
 }  // namespace player

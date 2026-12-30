@@ -40,9 +40,14 @@ def package(binary, device, version):
         raise SystemExit("Example-credentials check builds cannot be published.")
     if b"MINITVDEVICE:" + device.encode() + b"\0" not in data:
         raise SystemExit("Binary device account does not match the selected destination.")
+    key = serialization.load_pem_private_key(KEY.read_bytes(), password=None)
+    public = key.public_key().public_bytes(serialization.Encoding.PEM,
+                                           serialization.PublicFormat.SubjectPublicKeyInfo)
+    if public not in data:
+        raise SystemExit("Binary would reject later updates: it lacks this signing key's public half. "
+                         "Check include/ota_public_key.h and rebuild.")
     digest = hashlib.sha256(data).hexdigest()
     message = f"MINITV1\n{device}\ncyd-st7789-4m-v1\n{version}\n{len(data)}\n{digest}\n".encode()
-    key = serialization.load_pem_private_key(KEY.read_bytes(), password=None)
     signature = key.sign(message, ec.ECDSA(hashes.SHA256()))
     folder = ROOT / "releases" / f"{device}-{version}"
     folder.mkdir(parents=True, exist_ok=False)

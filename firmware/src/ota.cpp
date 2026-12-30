@@ -48,7 +48,7 @@ bool getManifest(String& result) {
   auto* stream = http.getStreamPtr();
   result.reserve(size);
   uint32_t started = millis();
-  while (result.length() < static_cast<size_t>(size) && millis() - started < 10000) {
+  while (stream && result.length() < static_cast<size_t>(size) && millis() - started < 10000) {
     if (stream->available()) result += static_cast<char>(stream->read());
     else if (!stream->connected()) break;
     else vTaskDelay(pdMS_TO_TICKS(10));
@@ -85,6 +85,7 @@ void install(uint32_t version, uint32_t size, const String& hashText, const uint
   uint32_t received = 0, started = millis(), active = started;
   bool ok = true;
   auto* stream = http.getStreamPtr();
+  ok = stream;  // Missing if the connection dropped while the flash was being erased.
   while (ok && received < size) {
     int available = stream->available();
     if (available > 0) {
@@ -109,11 +110,12 @@ void install(uint32_t version, uint32_t size, const String& hashText, const uint
     return;
   }
   if (esp_ota_end(handle) != ESP_OK) return;
-  while (!ready()) vTaskDelay(pdMS_TO_TICKS(500));  // Someone is using the menus. They close by themselves.
+  while (!ready()) vTaskDelay(pdMS_TO_TICKS(500));  // Someone may be using the menus.
   // Persist before activation so rollback cannot repeatedly install a bad release.
   if (state.putUInt("attempt", version) != sizeof(uint32_t)) return;
   if (esp_ota_set_boot_partition(partition) != ESP_OK) return;
-  Serial.println("[OTA] Verified update ready; restarting for self-test.");
+  Serial.printf("[OTA] Verified update ready; restarting for self-test. Unused stack: %u bytes.\n",
+                uxTaskGetStackHighWaterMark(nullptr));
   delay(250);
   ESP.restart();
 }

@@ -47,4 +47,5 @@ void inbox(ui_logic::Inbox& out);
 void clock(ui_logic::Clock& out);
 uint16_t unread(uint32_t& newest);
 bool quiet();  // No secure connection is open.
+bool closeMenus();  // An update has waited a day for the menus to close.
 }

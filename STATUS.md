@@ -55,7 +55,7 @@ private signing material, deployment addresses, and machine-specific settings.
   scripted presses and a test website ([results](firmware/touch_test/README.md#the-screens-2026-12-30)).
 - Waiting for Brian: about 10 minutes of real pressing (feel, colors), access to the
   live server, and the update signing key. The version stays `1.0.2` until then: not a release.
-- The next release must be numbered above 10004, because the Home TV has tried test update 10004.
+- The next release must be numbered above 10017, the last test update on the Home TV. Use 10100.
 - The Home TV is on USB at the Proxmox node, running the new firmware. Keep its
   backup for the update rehearsal, then ask before deleting the copied settings, builds and backup from both servers.
 - When both TVs get the touch update, change both Wi-Fi passwords and both TV logins too.

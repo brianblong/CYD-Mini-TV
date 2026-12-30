@@ -26,7 +26,10 @@ class ReleaseTest(unittest.TestCase):
             release.initialize()
         self.binary = self.root / "firmware.bin"
         self.binary.write_bytes(b"\xe9" + b"MINITV:cyd-st7789-4m-v1:10001\0" +
-                               b"MINITVDEVICE:tv-remote\0" + b"test payload")
+                               b"MINITVDEVICE:tv-remote\0" + self.public_key())
+
+    def public_key(self):
+        return release.PUBLIC.read_text().split('R"KEY(')[1].split(')KEY"')[0].encode()
 
     def test_sign_and_reject_tampering(self):
         with contextlib.redirect_stdout(io.StringIO()):
@@ -51,6 +54,16 @@ class ReleaseTest(unittest.TestCase):
         self.binary.write_bytes(self.binary.read_bytes() + b"MINITV_CHECK_BUILD_DO_NOT_RELEASE")
         with self.assertRaises(SystemExit):
             release.package(self.binary, "tv-remote", 10001)
+
+    def test_binary_without_the_matching_update_key_is_rejected(self):
+        other = ec.generate_private_key(ec.SECP256R1()).public_key().public_bytes(
+            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+        good = self.binary.read_bytes()
+        for replacement in (b"OTA signing is not configured", other):
+            self.binary.write_bytes(good.replace(self.public_key(), replacement))
+            with self.assertRaisesRegex(SystemExit, "reject later updates"):
+                release.package(self.binary, "tv-remote", 10001)
+        self.assertFalse((self.root / "releases").exists())
 
     def test_key_cannot_be_overwritten(self):
         before = release.KEY.read_bytes()
