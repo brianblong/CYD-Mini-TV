@@ -203,6 +203,15 @@ larger than 32 KB. The likely cause is leftovers of the previous connection, whi
 No touches appeared for 59 minutes. Then someone appears to have done the setup crosses, which
 agreed within 2.9 pixels, and opened a few screens. That isn't a measure of accuracy elsewhere.
 
+Fixes that followed, tested on the Home TV with the test website:
+
+| Problem | Fix | Test |
+| --- | --- | --- |
+| Endless false touches could block updates | After a day without a check, it goes ahead and closes the menus | Passed with the day cut to 3 minutes: nonstop taps, an open drawing, and a reply or drawing sent during the download. Nothing was lost or sent twice |
+| Wi-Fi dropping during an update restarted the TV. 1.0.2 has this fault too | The updater checks that the connection still exists | Cut at several moments: the TV stays up and can update later |
+| A connection could start before the last one's memory was free | It waits up to 3 seconds for room | A forced one-second shortage: waited, then connected. A five-second one: that connection failed, the next worked |
+| A release could be built with the wrong update key, so the TV would refuse all later updates | `release.py` refuses to sign it | Unit test |
+
 Not tested: a planned check with real fingers, the setup crosses, how drawing feels, sound, colors
 on the panel, the live website's new routes, and the Away TV or its network.
 
