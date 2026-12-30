@@ -1,15 +1,13 @@
 # Touch test for the Home TV
 
-Step 1 of [the touch update](../../docs/messaging/PLAN.md). Two programs, because neither
-proves everything alone.
+Step 1 of [the touch update](../../docs/messaging/PLAN.md), and the measurements that followed.
+The one-hour photo check is gone, because the normal firmware now reads touch itself.
 
 | PlatformIO environment | What it is | What it proves | What it doesn't |
 | --- | --- | --- | --- |
 | `cyd_st7789_touch_test` | Stand-alone test. No Wi-Fi or settings | The touch chip answers, presses land within 10 pixels, five brightness steps work, GPIO26 beeps if a speaker is fitted | Anything about photos |
-| `cyd_st7789_touch_soak` | The normal player, also reading touch 50 times a second. Needs the real settings | Photos keep loading for an hour while touch is read | Accuracy, brightness or sound |
 
-Neither program changes the partition map. The first saves nothing on the TV. The second
-saves an offline photo now and then, as the normal player does. Never release either one.
+It doesn't change the partition map and saves nothing on the TV. Never release it.
 
 ## Before flashing: full backup
 
@@ -37,7 +35,7 @@ in the private copy, ending in `home-tv-before-touch.bin`.
 
 Don't go on without that message. Never use **Erase Flash**.
 
-## Test 1: touch, brightness and beep
+## Touch, brightness and beep
 
 Upload `cyd_st7789_touch_test`, then open the monitor at 115200 baud.
 
@@ -51,22 +49,6 @@ Upload `cyd_st7789_touch_test`, then open the monitor at 115200 baud.
 
 The BOOT button on the back changes brightness and beeps, even if touch doesn't work.
 Don't hold it while plugging in the TV.
-
-## Test 2: photos for an hour
-
-Copy the real `secrets.h` and `ota_public_key.h` from the private copy into `include/`. Git
-ignores both. The Wi-Fi name must be a 2.4 GHz network; the TV can't see 5 GHz ones. This
-build always uses the home Wi-Fi and the `tv-local` account, so it needs
-`TV_LOCAL_SERVER_PASSWORD` in `secrets.h`. Upload `cyd_st7789_touch_soak`. Delete both copied
-files when the test is over.
-
-Press the screen now and then. Each press shows a line until the next photo, such as
-`61 min  214 photos  gap 24s  press 9  21K`. "Gap" is the longest wait between photos, and
-the last number is the least memory left. After an hour it passes if:
-
-- it says 60 minutes or more (a lower number means the TV restarted)
-- the photo count is still rising and the longest gap is under a minute
-- the press count went up when you pressed
 
 ## Put the normal firmware back
 
@@ -183,6 +165,46 @@ dropping group messages that a router sends to each device by name.
 
 The refused buffers were never looked at, so what was in them is a guess. The filter hasn't been
 tried on the Away TV's network.
+
+### The screens, 2026-12-30
+
+The Home TV with scripted presses sent over USB (`tools/ui_driver.py`), talking to a throwaway
+copy of the website (`tools/ui_portal.py`) with sample pictures. All passed:
+
+| Check | Result |
+| --- | --- |
+| Every screen, reading, replying, drawing, replay, clock, photo swipes | Work, checked in screenshots |
+| Sending with a lost connection, a busy website, or a restart right after Send | Each arrived exactly once |
+| Unfinished drawing after a restart | Still there |
+| Offline, one-photo and empty albums | The saved or only photo comes back |
+| A press stuck for a minute | Ignored; the next tap works |
+| The largest drawing allowed, widest pen | Repaints in 12 seconds without a restart |
+| Altered update | Rejected |
+| Good update | Installed and confirmed |
+| Update that never shows a photo | Undone after 181 seconds and not tried again |
+
+The updates used a throwaway key, the test website and the new firmware as the updater. They don't
+prove an update from 1.0.2, with the real key, or from the live website.
+
+The normal build then ran for an hour on the live website:
+
+| 60 minutes, Home TV | Result |
+| --- | --- |
+| Lowest total memory | 9,004 bytes, and never below 8 KB in any minute |
+| Photos shown, broken off | 178, 0 |
+| Longest photo gap | 40 seconds |
+| Check-ins, update checks | 91 and 6, all answered |
+| Restarts | 0 |
+| **Failed connections** | **1**, out of memory (SSL error -32512). The next photo came 13 seconds later |
+
+The failed connection began a second after another closed. About 69 KB was free, but no piece was
+larger than 32 KB. The likely cause is leftovers of the previous connection, which is partly a guess.
+
+No touches appeared for 59 minutes. Then someone appears to have done the setup crosses, which
+agreed within 2.9 pixels, and opened a few screens. That isn't a measure of accuracy elsewhere.
+
+Not tested: a planned check with real fingers, the setup crosses, how drawing feels, sound, colors
+on the panel, the live website's new routes, and the Away TV or its network.
 
 ## Notes
 

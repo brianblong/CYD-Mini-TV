@@ -6,7 +6,11 @@
 #include "tv_settings.h"
 #include "firmware_version.h"
 inline bool prepareHttp(HTTPClient& http, WiFiClientSecure& tls, const String& path) {
+#ifdef MINI_TV_UI_TEST
+  tls.setCACert(TEST_PORTAL_CERTIFICATE);
+#else
   tls.setCACert(kServerRootCertificates);
+#endif
   // Allow for public Funnel relay/TLS latency; this runs on the network worker.
   tls.setHandshakeTimeout(30);
   http.useHTTP10(true);
@@ -14,7 +18,7 @@ inline bool prepareHttp(HTTPClient& http, WiFiClientSecure& tls, const String& p
   http.setTimeout(5000);
   http.setReuse(false);
   http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
-  if (!http.begin(tls, TV_SERVER_HOST, 443, path, true)) return false;
+  if (!http.begin(tls, TV_SERVER_HOST, TV_SERVER_PORT, path, true)) return false;
   http.setAuthorization(TV_SERVER_USER, TV_SERVER_PASSWORD);
   http.setUserAgent("Mini-TV/" MINI_TV_VERSION_NAME);
   return true;

@@ -3,6 +3,7 @@ firmware/.vscode/*
 !firmware/.vscode/extensions.json
 firmware/include/secrets.h
 firmware/include/ota_public_key.h
+firmware/include/test_portal.h
 homelab/.test-deps/
 homelab/.verify-deps/
 homelab/releases/

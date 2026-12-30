@@ -8,11 +8,23 @@
 #include "secrets.example.h"
 #endif
 
-#if defined(MINI_TV_TOUCH_SOAK)
-// The one-hour check always runs as the Home TV: home Wi-Fi only and the tv-local account.
-// The private secrets.h holds that account's password. Without it, this build stops here.
+#if defined(MINI_TV_HOME_TV)
+// Home Wi-Fi only and the tv-local account. The private secrets.h holds that account's
+// password. Without it, this build stops here.
 #define TV_SERVER_USER "tv-local"
 #define TV_SERVER_PASSWORD TV_LOCAL_SERVER_PASSWORD
 #define REMOTE_WIFI_SSID ""
 #define REMOTE_WIFI_PASSWORD ""
+#endif
+
+#if defined(MINI_TV_UI_TEST)
+// Written by tools/ui_portal.py and ignored by Git: a throwaway address, password and
+// certificate, so tests never touch the live website.
+#include "test_portal.h"
+#undef TV_SERVER_PASSWORD
+#define TV_SERVER_PASSWORD TEST_PORTAL_PASSWORD
+#define TV_SERVER_HOST TEST_PORTAL_HOST
+#define TV_SERVER_PORT TEST_PORTAL_PORT
+#else
+#define TV_SERVER_PORT 443
 #endif

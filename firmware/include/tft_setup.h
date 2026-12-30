@@ -43,5 +43,6 @@
 #define LOAD_GLCD
 #define LOAD_FONT2
 #define LOAD_FONT4
+#define LOAD_GFXFF  // Serif letters for the touch screens.
 
 // Do not define TOUCH_CS: CYD touch uses different SPI pins from the LCD.

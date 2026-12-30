@@ -47,8 +47,29 @@ The default monitor speed is 115200 baud. If automatic serial-port detection is
 ambiguous, set `upload_port` and `monitor_port` in `platformio.ini` to the port
 shown by your operating system.
 
+`cyd_st7789` uses `TV_SERVER_USER` and both Wi-Fi networks. `cyd_st7789_home` is the Home TV:
+always `tv-local` with `TV_LOCAL_SERVER_PASSWORD`, on the primary network only.
+
 The `cyd_st7789_check` environment compiles with blank example settings for safe
 validation. Do not flash that environment to a device you expect to connect.
+
+## Touch screens
+
+Tap a photo for the home screen, swipe left or right for another photo, and swipe up or down for
+the clock. The first press on a new TV sets up touch with four crosses. To set it up again, hold a
+finger still on a photo for five seconds.
+
+- `ui.cpp` draws everything and runs in the main loop. `player.cpp` is the network worker. It lends
+  the one picture-sized memory to the screen, which always gives it back.
+- `saved.cpp` keeps photos, one message, one unsent message and the unfinished drawing in the
+  existing `tvcache` area. The partition map hasn't changed. `settings.cpp` keeps the small settings.
+- `ui_logic.h` has the parts a computer can test: gestures, pen lines, the portal's text and clock.
+- A website without the message pages answers 404 or 403. The TV then shows photos as before, and
+  keeps anything drawn until it can be sent.
+
+`cyd_st7789_ui_test` tests the screens with nobody at the TV: `tools/ui_portal.py` runs the real
+portal code with made-up content, and `tools/ui_driver.py` presses the screen and takes screenshots
+over USB. Presses and screenshots are simulated, so real touch, colors and sound need a person.
 
 ## Shared Wi-Fi messages
 
@@ -58,14 +79,15 @@ TV doesn't use as they arrive. [The measurements](touch_test/README.md#results) 
 
 ## Memory report
 
-Every minute the serial monitor shows three `[Memory]` lines, each with the time since
-start and what the network worker was doing:
+Every minute the serial monitor shows four `[Memory]` lines. The first three say when it
+happened and what the network worker was doing:
 
 - **Lowest this minute** and **Lowest since start** are real totals, sampled every
   millisecond. A shorter dip can be missed, so the true low may be slightly lower.
 - **Sum of area lows** adds each memory area's own lowest point, which may not have
   happened together. The true low is never below it. It also shows when it last fell, so
   it catches the timing of dips too short to sample.
+- **Least unused stack** is the smallest spare working space each task has had.
 
 `photo connect` and `check-in` cover finding the server, the secure handshake and the reply.
 Drawing and Wi-Fi run separately, so a dip during `idle` points to them.
