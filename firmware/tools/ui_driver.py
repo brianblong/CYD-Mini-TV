@@ -6,7 +6,8 @@ Steps, one per line: restart | tap x y | swipe x y x y | draw x y x y ... | slee
 hold x y seconds |
 wait seconds words to look for in new log lines | shot name |
 pending (act as if just updated) | offline (drop Wi-Fi for a few seconds) |
-fill points (a page of the slowest drawing)
+fill points (a page of the slowest drawing) |
+repeat seconds words | step | step ... (until the words are logged)
 Stops at the first "wait" that isn't met.
 """
 import fcntl
@@ -113,7 +114,22 @@ def shot(name, again=True):
     print("shot", name, "saved" if good else f"FAILED ({len(rows)} rows)", flush=True)
 
 
-for step in sys.stdin:
+def repeat(limit, wanted, steps):
+    """Does the steps over and over until the words appear, looking at everything logged meanwhile."""
+    begin, end = os.path.getsize(folder / "ui.log"), time.time() + limit
+    while time.time() < end:
+        for step in steps:
+            run(step)
+            with open(folder / "ui.log", errors="replace") as text:
+                text.seek(begin)
+                if wanted in text.read():
+                    print("seen while repeating:", wanted, flush=True)
+                    return
+    print("NOT SEEN:", wanted, flush=True)
+    sys.exit(1)
+
+
+def run(step):
     word, *rest = step.split()
     if word == "restart":
         fcntl.ioctl(fd, termios.TIOCMBIS, RTS)
@@ -125,6 +141,9 @@ for step in sys.stdin:
         send(f"d {rest[0]} {rest[1]}")
         listen(float(rest[2]))
         send("u")
+    elif word == "repeat":
+        condition, *steps = step.split("|")
+        repeat(float(rest[0]), " ".join(condition.split()[2:]), steps)
     elif word == "fill":
         send(step.strip())
     elif word == "sleep":
@@ -146,4 +165,8 @@ for step in sys.stdin:
         for a, b in zip(points, points[1:]):
             path += between(a, b, 14 if word == "swipe" else 6)
         press(path)
+
+
+for line in sys.stdin:
+    run(line)
 listen(0.5)
