@@ -14,13 +14,9 @@ private signing material, deployment addresses, and machine-specific settings.
 
 ## Firmware state
 
-- Target: ESP32-2432S028 family, using the ESP32 `esp32dev` PlatformIO board
-  definition.
-- Working/default display profile: ST7789, configured for the documented
-  ESP32-2432S028Rv3-style pinout.
-- Alternate profile: ILI9341, retained because visually similar CYD boards use
-  different display controllers.
-- Display output: 320 x 240, landscape, RGB565.
+- Target: ESP32-2432S028 family (`esp32dev` in PlatformIO).
+- Default display profile: ST7789, 320 x 240 landscape, RGB565.
+- Alternate profile: ILI9341, for similar boards with another display controller.
 - Current firmware version: `1.0.2`; hardware release identity:
   `cyd-st7789-4m-v1`.
 - Normal server traffic uses verified HTTPS on port 443 with per-device Basic
