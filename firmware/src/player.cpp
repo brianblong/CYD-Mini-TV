@@ -10,6 +10,9 @@
 #include "settings.h"
 #include "ota.h"
 #include "memory_report.h"
+#ifdef MINI_TV_UI_TEST
+#include "ui_test.h"
+#endif
 
 namespace player {
 namespace {
@@ -73,6 +76,9 @@ bool roomForLink() {
   return out != nullptr;
 }
 void waitForMemory() {
+#ifdef MINI_TV_UI_TEST
+  ui_test::squeezeMemory();
+#endif
   const uint32_t started = millis();
   bool room;
   while (!(room = roomForLink()) && millis() - started < 3000) vTaskDelay(pdMS_TO_TICKS(50));

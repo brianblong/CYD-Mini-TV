@@ -7,6 +7,7 @@ hold x y seconds |
 wait seconds words to look for in new log lines | shot name |
 pending (act as if just updated) | offline (drop Wi-Fi for a few seconds) |
 fill points (a page of the slowest drawing) |
+squeeze milliseconds (leave too little memory for the next connection) |
 repeat seconds words | step | step ... (until the words are logged)
 Stops at the first "wait" that isn't met.
 """
@@ -144,7 +145,7 @@ def run(step):
     elif word == "repeat":
         condition, *steps = step.split("|")
         repeat(float(rest[0]), " ".join(condition.split()[2:]), steps)
-    elif word == "fill":
+    elif word in ("fill", "squeeze"):
         send(step.strip())
     elif word == "sleep":
         listen(float(rest[0]))
