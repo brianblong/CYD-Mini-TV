@@ -50,6 +50,26 @@ shown by your operating system.
 The `cyd_st7789_check` environment compiles with blank example settings for safe
 validation. Do not flash that environment to a device you expect to connect.
 
+## Shared Wi-Fi messages
+
+Devices on a network often send messages to every other device. The Wi-Fi driver holds a 2.3 KB
+buffer for each, so a burst could use all of the TV's memory. `wifi_filter.cpp` drops the ones the
+TV doesn't use as they arrive. [The measurements](touch_test/README.md#results) are with the touch test.
+
+## Memory report
+
+Every minute the serial monitor shows three `[Memory]` lines, each with the time since
+start and what the network worker was doing:
+
+- **Lowest this minute** and **Lowest since start** are real totals, sampled every
+  millisecond. A shorter dip can be missed, so the true low may be slightly lower.
+- **Sum of area lows** adds each memory area's own lowest point, which may not have
+  happened together. The true low is never below it. It also shows when it last fell, so
+  it catches the timing of dips too short to sample.
+
+`photo connect` and `check-in` cover finding the server, the secure handshake and the reply.
+Drawing and Wi-Fi run separately, so a dip during `idle` points to them.
+
 ## Display profiles
 
 The default profile is the ST7789 revision. An alternate `cyd_ili9341` environment

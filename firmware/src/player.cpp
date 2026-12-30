@@ -8,6 +8,7 @@
 #include "player.h"
 #include "secure_http.h"
 #include "ota.h"
+#include "memory_report.h"
 #include "word_storage.h"
 
 namespace player {
@@ -107,6 +108,7 @@ void saveCache() {
 }
 
 bool fetchFrame() {
+  memory_report::Step step("photo connect");
   uint8_t scratch[1024];
   WiFiClientSecure tls;
   HTTPClient http;
@@ -116,6 +118,7 @@ bool fetchFrame() {
   const uint32_t requestStarted = millis();
   int code = http.GET();
   reportHttpAttempt("frame", code, requestStarted, tls);
+  memory_report::step("photo download");
   if (code == 204) { serverVerified = true; http.end(); return false; }
   uint8_t id[16], expected[32];
   String nextId = http.header("X-Photo-ID");
@@ -151,6 +154,7 @@ bool fetchFrame() {
 }
 
 void heartbeat() {
+  memory_report::Step step("check-in");
   WiFiClientSecure tls;
   HTTPClient http;
   if (!prepareHttp(http, tls, "/device/heartbeat")) return;
@@ -169,6 +173,7 @@ void worker(void*) {
     xQueueSend(readyQueue, &token, portMAX_DELAY);
     ownsBuffer = false;
   }
+  memory_report::step("idle");
   uint32_t lastBeat = millis() - 30000, lastOta = millis() - 600000, lastFetch = millis() - 5000;
   for (;;) {
     if (!ownsBuffer) ownsBuffer = xQueueReceive(freeQueue, &token, 0) == pdTRUE;
@@ -188,7 +193,10 @@ void worker(void*) {
       if (ownsBuffer && millis() - lastFetch >= 5000) {
         lastFetch = millis();
         if (fetchFrame()) {
-          saveCache();
+          {
+            memory_report::Step step("offline save");
+            saveCache();
+          }
           xQueueSend(readyQueue, &token, portMAX_DELAY);
           ownsBuffer = false;
         } else {

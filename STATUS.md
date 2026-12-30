@@ -29,20 +29,16 @@ private signing material, deployment addresses, and machine-specific settings.
 
 ## Enclosure state
 
-- Prototype V3 is recommended.
-- Four M3 x 4 mm screws retain the PCB; four M3 x 10 mm screws retain the back.
-- V3 integrates printed threads, removing the eight separate V2 nuts.
+- Prototype V3 is recommended. Four M3 x 4 mm screws hold the PCB and four M3 x 10 mm the back, in printed threads.
 - The glass should sit flush. Cable opening, vents, knobs and antennas are modeled.
 - A slotted printed-screw variant has a `.3mf` project. Print the fit coupon first.
 
 ## Homelab state
 
-- Flask serves the browser portal and private device API.
-- Tailscale Funnel terminates public HTTPS; NGINX verifies Basic Auth, overwrites
+- Flask serves the browser portal and private device API. Tailscale Funnel terminates public HTTPS; NGINX verifies Basic Auth, overwrites
   the trusted device-identity header, and proxies to Flask.
 - Uploaded images are converted to exact 320 x 240 RGB565 frames.
-- Photos, status and firmware releases are mounted into the container, outside the source
-  tree. Flask port 8000 must remain private.
+- Photos, status and releases are mounted from outside the source tree. Keep port 8000 private.
 - Portraits get Chantilly lace on the sides, now black on charcoal. Live since
   2026-12-25 (image `mini-tv-portal:chantilly-black-1`), and approved by Brian.
 - All 45 saved portraits were converted that day. The earlier copies are only on the server.
@@ -53,11 +49,15 @@ private signing material, deployment addresses, and machine-specific settings.
 - Step 2 (website) is merged to `main` but not live. Going live needs a new image (its build
   is untested), the new NGINX file, time zones and locations in the private `portal.env`,
   and the live site's personal wording kept. The plan launches it with the TV software.
-- Step 1 is on branch `touch-test`: a stand-alone touch test and a one-hour photo check.
+- Step 1 is merged to `main`: a stand-alone touch test and a one-hour photo check.
   Both passed on the Home TV on 2026-12-28. See [the results](firmware/touch_test/README.md).
-  The Home TV is back on its normal firmware; photos and check-ins work. Before step 3's
-  screens, make the firmware report its lowest free memory: the hour test read under 1 KB,
-  unexplained. Drawing must join points into lines. Buy no speaker yet.
+  Drawing must join points into lines. Buy no speaker yet.
+- **Memory no longer blocks step 3.** Bursts of messages meant for every device on the Wi-Fi took
+  nearly all of it. The firmware now drops them on arrival, and the lowest free memory went from
+  380 to 7,888 bytes in 20-minute runs ([results](firmware/touch_test/README.md#results)).
+- Steps 3 to 5 are being built on branch `touch-screens`.
+- The Home TV is on USB at the Proxmox node, running test builds. Restore its
+  backup when done, then delete the copied settings, builds and backup from both servers.
 - When both TVs get the touch update, change both Wi-Fi passwords and both TV logins too.
 
 ## Next five steps for the move

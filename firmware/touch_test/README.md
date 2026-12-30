@@ -109,6 +109,81 @@ test is still unexplained. It may be a brief peak while a connection is being se
 that's a guess. The normal firmware doesn't report its lowest point. Before adding the new
 screens, make it report that, then measure it again.
 
+### Memory run, 2026-12-28
+
+The one-hour build with the [memory report](../README.md#memory-report), on the Home TV for
+66 minutes without a restart:
+
+- **The dips are real.** The lowest real total was 248 bytes, 907 ms into a photo connection.
+  It fell below 1 KB in 36 of the 66 minutes, and below 4 KB in 65, so it isn't only a startup problem.
+- They came during photo connections, check-ins and update checks, plus once at 8 seconds
+  before any secure connection, when about 72 KB was free just afterward.
+- **They may be causing failures.** For about 50 seconds, 13 connections in a row failed with
+  SSL error -32512 (out of memory). About 67 KB was free, but the largest piece was only
+  32 KB, so the memory was broken into pieces. It was 57 KB just after startup. It recovered by itself. Longest photo gap: 69 seconds.
+- Photos otherwise loaded normally: 206 shown.
+
+**Cause: bursts of incoming Wi-Fi data.** A 12-minute run of `cyd_st7789_memory_trace`, which
+prints the latest memory requests when memory runs low or a request fails, caught 33 cases. Each
+was set off by the Wi-Fi software asking for a buffer for incoming data; in 32 the request failed.
+
+- At startup it took 28 buffers of 2,308 bytes in 4 ms, about 65 KB, leaving 728 bytes.
+- The Arduino Wi-Fi setup allows 32 of these buffers, about 74 KB. That is about all the TV has
+  free, and far more than the 15 to 26 KB left while a secure connection is open.
+- Lowering that limit was the likely fix. The next run tested it.
+- Not known: what the incoming data is. It arrived about every 0.3 seconds, which suggests
+  messages the router sends to every device. The 13 failed connections didn't happen again in
+  this run, so the link to the bursts is likely but not proven.
+
+### Lower Wi-Fi limits, 2026-12-30
+
+`cyd_st7789_wifi_limit` allows fewer receive buffers than the usual 32. Six (about 14 KB) is the
+lowest number ESP-IDF 4.4 supports with this Wi-Fi setup; ten is about 23 KB. The TV's log
+confirmed each limit was in use. One 20-minute run of each on the Home TV, against the first
+20 minutes and all of the 66-minute run:
+
+| | Limit 6, 20 min | Limit 10, 20 min | Limit 32, first 20 min | Limit 32, 66 min |
+| --- | --- | --- | --- | --- |
+| Lowest total memory | 1,784 bytes | 492 bytes | 348 bytes | 248 bytes |
+| Minutes below 1 KB | 0 of 20 | 14 of 20 | 9 of 20 | 36 of 66 |
+| Minutes below 4 KB | 19 of 20 | 20 of 20 | 19 of 20 | 65 of 66 |
+| Photos shown | 57 (2.9 a minute) | 65 (3.3) | 59 (3.0) | 206 (3.1) |
+| Longest photo gap | 47 s | 31 s | 69 s | 69 s |
+| Failed connections | 0 | 0 | 13 | 13 |
+| **Photos that broke off partway** | **5 of 63** | 0 of 66 | 0 of 61 | 0 of 209 |
+| Restarts | 0 | 0 | 0 | 0 |
+
+**The limit alone can't fix this.** Six helps memory but breaks downloads. The TV keeps the old
+picture and tries again, so a viewer only sees a longer wait. Ten downloads well but memory runs
+as low as before. Normal builds therefore keep the limit of 32.
+
+- Memory is tight even at 6. The sum of area lows reached 308 bytes in both runs, so there may be
+  dips too short for the once-a-millisecond reading.
+- The likely reason for the broken downloads is that bursts fill the 6 buffers and photo data
+  is dropped. That is a guess; the log only shows that the data stopped or the connection closed.
+- Having no failed connections proves little. Those 13 came in one 50-second spell in 66 minutes.
+
+### What the bursts are, and the fix, 2026-12-30
+
+A 20-minute run that counted incoming data on the Home TV found that nearly everything delivered in
+the largest bursts was meant for every device or a group: mostly device discovery (mDNS, SSDP),
+address lookups (ARP) and IPv6. Each takes a full 2,308-byte buffer, however small it is.
+[`wifi_filter.cpp`](../src/wifi_filter.cpp) now drops these as they arrive. The same run with it:
+
+| 20 minutes, Home TV | Before | With the filter |
+| --- | --- | --- |
+| Lowest total memory | 380 bytes | 7,888 bytes |
+| Minutes below 4 KB | 20 of 20 | 0 of 20 |
+| Wi-Fi buffers refused | 1,134 of 9,489 | 1 of 8,267 |
+| Photos shown | 68 | 66 |
+| Photos that broke off, failed connections, restarts | 0 | 0 |
+
+It just misses the review's targets of 8 KB and no refusals. After this run the filter also began
+dropping group messages that a router sends to each device by name.
+
+The refused buffers were never looked at, so what was in them is a guess. The filter hasn't been
+tried on the Away TV's network.
+
 ## Notes
 
 - The touch pins come from the [community pin list](https://github.com/witnessmenow/ESP32-Cheap-Yellow-Display/blob/main/PINS.md):

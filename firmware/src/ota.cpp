@@ -13,6 +13,7 @@
 #include "ota_public_key.example.h"
 #endif
 #include "secure_http.h"
+#include "memory_report.h"
 
 // Delay Arduino's automatic OTA confirmation until the main loop tests the player.
 extern "C" bool verifyRollbackLater() { return true; }
@@ -135,6 +136,7 @@ void check() {
   return;
 #endif
   if (!storageReady || pending) return;
+  memory_report::Step step("update check");
   String manifest;
   if (!getManifest(manifest)) return;
   String fields[7];

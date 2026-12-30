@@ -6,9 +6,16 @@
 #include "tv_settings.h"
 #include "server_connection.h"
 #include "player.h"
+#include "memory_report.h"
 #include "firmware_version.h"
 #ifdef MINI_TV_TOUCH_SOAK
 #include "touch_soak.h"
+#endif
+#ifdef MINI_TV_MEMORY_TRACE
+#include "memory_trace.h"
+#endif
+#ifdef MINI_TV_WIFI_COUNT
+#include "wifi_count.h"
 #endif
 #define MINI_TV_STRINGIFY_INNER(x) #x
 #define MINI_TV_STRINGIFY(x) MINI_TV_STRINGIFY_INNER(x)
@@ -211,7 +218,11 @@ void setup() {
 #ifdef MINI_TV_TOUCH_SOAK
   touch_soak::begin();
 #endif
+  memory_report::begin();
   server_connection::begin();
+#ifdef MINI_TV_MEMORY_TRACE
+  memory_trace::begin();
+#endif
   startWifi();
   esp_task_wdt_init(30, true);
   esp_task_wdt_add(nullptr);
@@ -221,6 +232,13 @@ void loop() {
   esp_task_wdt_reset();
   updateWifi();
   server_connection::update();
+  memory_report::update();
+#ifdef MINI_TV_MEMORY_TRACE
+  memory_trace::update();
+#endif
+#ifdef MINI_TV_WIFI_COUNT
+  wifi_count::update();
+#endif
 #ifdef MINI_TV_TOUCH_SOAK
   if (player::drawReady(tft)) touch_soak::onPhoto();
   touch_soak::update(tft);
