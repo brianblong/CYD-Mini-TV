@@ -1,266 +1,520 @@
 #include <Arduino.h>
 #include <WiFi.h>
-#include <esp_partition.h>
 #include <esp_heap_caps.h>
-#include <mbedtls/sha256.h>
 #include <time.h>
 #include <atomic>
 #include "player.h"
+#include "frame.h"
+#include "saved.h"
 #include "secure_http.h"
+#include "settings.h"
 #include "ota.h"
 #include "memory_report.h"
-#include "word_storage.h"
 
 namespace player {
 namespace {
-constexpr size_t kRows = 15, kBlock = 320 * kRows * 2, kBlocks = 240 / kRows;
-constexpr size_t kBytes = kBlock * kBlocks, kSlot = 0x27000;
-constexpr uint32_t kMagic = 0x4D545631;  // "MTV1"
-uint32_t* blocks[kBlocks] = {};
-// Only the display task uses this ordinary byte-accessible scanline.
-alignas(4) uint16_t displayRow[320];
-QueueHandle_t readyQueue = nullptr, freeQueue = nullptr;
-bool displayed = false;
-std::atomic<bool> serverVerified{false};
-uint32_t lastDisplay = 0, sequence = 0, lastCache = 0;
-int cacheSlot = -1;
-String currentId, cachedId;
-const esp_partition_t* cache = nullptr;
-struct Record { uint32_t magic; uint32_t sequence; uint8_t digest[32]; char id[33]; };
+using namespace ui_logic;
+constexpr uint32_t kIdleLinkMs = 50000;  // The proxy closes unused connections after about a minute.
+enum class Ask : uint8_t { Inbox, Card, Lines, Paper, Previous };
+struct Request { Ask ask; uint8_t ticket; uint32_t id; };
+enum class Use : uint8_t { Nothing, Keep, Send };
+struct Return { bool shown; Use use; uint8_t to; uint16_t length; };
+QueueHandle_t readyQueue = nullptr, freeQueue = nullptr, requests = nullptr, newsQueue = nullptr;
 
-void hashFrame(uint8_t* digest) {
-  uint8_t scratch[1024];
-  mbedtls_sha256_context hash;
-  mbedtls_sha256_init(&hash);
-  mbedtls_sha256_starts_ret(&hash, 0);
-  for (auto block : blocks) {
-    for (size_t offset = 0; offset < kBlock; offset += sizeof(scratch)) {
-      const size_t amount = min(sizeof(scratch), kBlock - offset);
-      loadWordBytes(block, offset, scratch, amount);
-      mbedtls_sha256_update_ret(&hash, scratch, amount);
+// Shared with the screen.
+portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
+Inbox sharedInbox = {};
+Clock sharedClock = {};
+std::atomic<Mode> mode{Mode::Photos};
+std::atomic<uint32_t> unreadId{0};
+std::atomic<uint16_t> unreadCount{0};
+std::atomic<bool> displayed{false}, serverVerified{false}, connected{false}, sending{false};
+std::atomic<uint32_t> replyId{0};
+std::atomic<uint8_t> replyTo{0};
+uint8_t lastTicket = 0;  // Only the screen uses this.
+
+// Only the worker uses the rest.
+struct Link { WiFiClientSecure tls; HTTPClient http; };
+Link* kept = nullptr;
+uint32_t lastUsed = 0;
+bool ownsFrame = true, goingBack = false, cardUnsaved = false;
+Loan lent = {};
+String offeredId;
+saved::Card shownCard = {};
+constexpr size_t kHistory = 8;
+char history[kHistory][33] = {};  // Photos shown, the current one last.
+size_t historyCount = 0;
+
+bool interrupted() { return uxQueueMessagesWaiting(requests) > 0; }
+void tell(News news, uint8_t ticket = 0) {
+  const Item item{news, ticket};
+  xQueueSend(newsQueue, &item, 0);
+}
+
+// --- Connections ---
+void hangUp() {
+  delete kept;
+  kept = nullptr;
+  connected = false;
+}
+bool keepLink() { return mode == Mode::Messages; }
+
+// Sends one request and returns the HTTP code. While messages are open the connection stays
+// up, because a new one takes about nine seconds.
+int call(const char* name, const char* method, const String& path, size_t bodyLength = 0) {
+  const bool reused = kept && kept->tls.connected() && millis() - lastUsed < kIdleLinkMs;
+  if (kept && !reused) hangUp();
+  for (bool again = reused;; again = false) {
+    if (!kept) kept = new Link;
+    connected = true;
+    HTTPClient& http = kept->http;
+    if (!prepareHttp(http, kept->tls, path)) return -1;
+    if (keepLink()) {
+      http.useHTTP10(false);
+      http.setReuse(true);
     }
+    // Set again each time, because old values would otherwise survive into the next answer.
+    static const char* const wanted[] = {"X-Photo-ID", "X-Frame-SHA256", "X-Unread-Count", "X-Unread-ID",
+                                         "X-Message-Sender", "X-Message-From", "X-Message-Replay"};
+    http.collectHeaders(const_cast<const char**>(wanted), sizeof(wanted) / sizeof(wanted[0]));
+    const uint32_t started = millis();
+    int code;
+    if (bodyLength) {
+      saved::OutgoingBody body(bodyLength);
+      http.addHeader("Content-Type", "application/octet-stream");
+      code = http.sendRequest(method, &body, bodyLength);
+    } else code = http.sendRequest(method, static_cast<uint8_t*>(nullptr), 0);
+    reportHttpAttempt(name, code, started, kept->tls);
+    lastUsed = millis();
+    if (code >= 0 || !again) return code;
+    hangUp();  // The portal closed the kept connection. Every request here is safe to repeat.
   }
-  mbedtls_sha256_finish_ret(&hash, digest);
-  mbedtls_sha256_free(&hash);
+}
+void finish() {
+  if (!kept) return;
+  kept->http.end();
+  if (!keepLink()) hangUp();
 }
 
-bool loadSlot(int slot, Record& record) {
+// Reads the whole answer in pieces. False if it stops early, takes too long or stop() says so.
+template <class Sink, class Stop> bool readBody(size_t size, Sink sink, Stop stop) {
   uint8_t scratch[1024];
-  if (esp_partition_read(cache, slot * kSlot, &record, sizeof(record)) != ESP_OK ||
-      record.magic != kMagic || record.id[32] != '\0') return false;
-  uint8_t id[16];
-  if (!hexBytes(String(record.id), id, sizeof(id))) return false;
-  for (size_t i = 0; i < kBlocks; ++i) {
-    for (size_t offset = 0; offset < kBlock; offset += sizeof(scratch)) {
-      const size_t amount = min(sizeof(scratch), kBlock - offset);
-      if (esp_partition_read(cache, slot * kSlot + 4096 + i * kBlock + offset, scratch, amount) != ESP_OK)
-        return false;
-      storeWordBytes(blocks[i], offset, scratch, amount);
-    }
-  }
-  uint8_t digest[32];
-  hashFrame(digest);
-  return memcmp(digest, record.digest, 32) == 0;
-}
-
-bool loadCache() {
-  cache = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, "tvcache");
-  if (!cache || cache->size < kSlot * 2) return false;
-  Record a{}, b{};
-  bool validA = loadSlot(0, a), validB = loadSlot(1, b);
-  if (!validA && !validB) return false;
-  cacheSlot = validB && (!validA || b.sequence > a.sequence) ? 1 : 0;
-  Record chosen{};
-  if (!loadSlot(cacheSlot, chosen)) return false;
-  sequence = chosen.sequence;
-  cachedId = chosen.id;
-  // Ask for the first picture on startup; the cached snapshot may be anywhere in the order.
-  Serial.println("[Cache] Verified offline snapshot loaded.");
-  return true;
-}
-
-void saveCache() {
-  if (!cache || cachedId == currentId ||
-      (cacheSlot >= 0 && millis() - lastCache < 6UL * 60 * 60 * 1000)) return;
-  const int target = cacheSlot == 0 ? 1 : 0;
-  uint8_t scratch[1024];
-  Record record{};
-  record.magic = kMagic;
-  record.sequence = sequence + 1;
-  hashFrame(record.digest);
-  currentId.toCharArray(record.id, sizeof(record.id));
-  if (esp_partition_erase_range(cache, target * kSlot, kSlot) != ESP_OK) return;
-  for (size_t i = 0; i < kBlocks; ++i) {
-    for (size_t offset = 0; offset < kBlock; offset += sizeof(scratch)) {
-      const size_t amount = min(sizeof(scratch), kBlock - offset);
-      loadWordBytes(blocks[i], offset, scratch, amount);
-      if (esp_partition_write(cache, target * kSlot + 4096 + i * kBlock + offset, scratch, amount) != ESP_OK)
-        return;
-    }
-  }
-  // Commit metadata last. An interrupted write leaves the other slot intact.
-  if (esp_partition_write(cache, target * kSlot, &record, sizeof(record)) != ESP_OK) return;
-  cacheSlot = target;
-  sequence = record.sequence;
-  cachedId = currentId;
-  lastCache = millis();
-  Serial.println("[Cache] Offline snapshot saved.");
-}
-
-bool fetchFrame() {
-  memory_report::Step step("photo connect");
-  uint8_t scratch[1024];
-  WiFiClientSecure tls;
-  HTTPClient http;
-  if (!prepareHttp(http, tls, "/device/next?after=" + currentId)) return false;
-  const char* headers[] = {"X-Photo-ID", "X-Frame-SHA256"};
-  http.collectHeaders(headers, 2);
-  const uint32_t requestStarted = millis();
-  int code = http.GET();
-  reportHttpAttempt("frame", code, requestStarted, tls);
-  memory_report::step("photo download");
-  if (code == 204) { serverVerified = true; http.end(); return false; }
-  uint8_t id[16], expected[32];
-  String nextId = http.header("X-Photo-ID");
-  bool good = code == 200 && http.getSize() == static_cast<int>(kBytes) &&
-      hexBytes(nextId, id, sizeof(id)) && hexBytes(http.header("X-Frame-SHA256"), expected, 32);
   size_t received = 0;
-  uint32_t started = millis(), active = started;
-  auto* stream = http.getStreamPtr();
-  while (good && received < kBytes) {
-    int available = stream->available();
+  const uint32_t started = millis();
+  uint32_t active = started;
+  auto* stream = kept->http.getStreamPtr();
+  while (received < size) {
+    if (!stream || stop() || millis() - started > 60000) return false;
+    const int available = stream->available();
     if (available > 0) {
-      size_t amount = min(sizeof(scratch), min(static_cast<size_t>(available), kBlock - received % kBlock));
-      int count = stream->read(scratch, amount);
-      if (count <= 0) { good = false; break; }
-      storeWordBytes(blocks[received / kBlock], received % kBlock, scratch, count);
+      const int count = stream->read(scratch, min(sizeof(scratch), min(static_cast<size_t>(available), size - received)));
+      if (count <= 0) return false;
+      sink(received, scratch, static_cast<size_t>(count));
       received += count;
       active = millis();
     } else {
-      if (!stream->connected() || millis() - active > 5000) good = false;
+      if (!stream->connected() || millis() - active > 5000) return false;
       vTaskDelay(pdMS_TO_TICKS(10));
     }
-    if (millis() - started > 60000) good = false;
   }
-  http.end();
+  return true;
+}
+// An answer that wasn't read to its end would be mistaken for the next one's start.
+void finish(bool complete) {
+  if (complete) finish();
+  else hangUp();
+}
+// Reads and ignores a short answer, so a kept connection can be used again.
+void skipBody(int code) {
+  const int size = code == 204 ? 0 : code > 0 ? kept->http.getSize() : -1;
+  finish(size >= 0 && size < 1024 && readBody(size, [](size_t, const uint8_t*, size_t) {}, [] { return false; }));
+}
+void toFrame(size_t offset, const uint8_t* data, size_t count) { frame::store(offset, data, count); }
+
+int getText(const char* name, const String& path, char* out, size_t capacity) {
+  int code = call(name, "GET", path);
+  const int size = code == 200 ? kept->http.getSize() : 0;
+  bool good = code == 200 && size >= 0 && static_cast<size_t>(size) < capacity;
   if (good) {
-    uint8_t actual[32];
-    hashFrame(actual);
-    good = memcmp(actual, expected, 32) == 0;
+    good = readBody(size, [out](size_t offset, const uint8_t* data, size_t count) { memcpy(out + offset, data, count); },
+                    [] { return false; });
+    out[good ? size : 0] = 0;
+    finish(good);
+    return good ? 200 : -1;
   }
-  if (good) { currentId = nextId; serverVerified = true; }
-  else Serial.printf("[Player] Frame unavailable or incomplete (HTTP %d); keeping current picture.\n", code);
+  skipBody(code);
+  return code == 200 ? -1 : code;
+}
+
+// Reads a picture and checks its hash.
+template <class Stop> bool readPicture(int code, Stop stop) {
+  uint8_t expected[32], actual[32];
+  if (code != 200 || kept->http.getSize() != static_cast<int>(frame::kBytes) ||
+      !hexBytes(kept->http.header("X-Frame-SHA256"), expected, 32) || !readBody(frame::kBytes, toFrame, stop)) return false;
+  frame::hash(actual);
+  return memcmp(actual, expected, 32) == 0;
+}
+
+// --- Photos ---
+void lend(const Loan& loan) {
+  lent = loan;
+  ownsFrame = false;
+  xQueueSend(readyQueue, &loan, portMAX_DELAY);
+}
+const char* cursor() {
+  if (!goingBack) return historyCount ? history[historyCount - 1] : "";
+  return historyCount >= 3 ? history[historyCount - 3] : "";
+}
+void noteUnread() {
+  uint32_t count, newest;
+  if (!number(kept->http.header("X-Unread-Count").c_str(), count) ||
+      !number(kept->http.header("X-Unread-ID").c_str(), newest)) return;
+  unreadCount = min<uint32_t>(count, 9999);
+  unreadId = newest;
+}
+bool fetchPhoto() {
+  memory_report::Step step("photo connect");
+  const int code = call("frame", "GET", String("/device/next?after=") + cursor());
+  if (code == 200 || code == 204) noteUnread();
+  if (code == 204) serverVerified = true;
+  memory_report::step("photo download");
+  uint8_t id[16];
+  const String next = code == 200 ? kept->http.header("X-Photo-ID") : String();
+  const bool good = hexBytes(next, id, sizeof(id)) && readPicture(code, interrupted);
+  finish(good || code == 204);
+  if (good) {
+    offeredId = next;
+    serverVerified = true;
+  } else if (code != 204 && !interrupted())
+    Serial.printf("[Player] Frame unavailable or incomplete (HTTP %d); keeping current picture.\n", code);
   return good;
+}
+void photoShown() {
+  if (!lent.id) {  // 0 is the offline photo from startup. It isn't part of the order.
+    if (goingBack && historyCount >= 2) historyCount -= 2;
+    goingBack = false;
+    if (historyCount == kHistory) memmove(history, history + 1, sizeof(history[0]) * --historyCount);
+    strlcpy(history[historyCount++], offeredId.c_str(), sizeof(history[0]));
+  }
+}
+
+// --- Messages ---
+bool fetchCard(uint32_t id, saved::Card& card, bool stoppable) {
+  memory_report::Step step("message");
+  const int code = call("message", "GET", String("/device/messages/") + id + "/frame");
+  card = {};
+  card.id = id;
+  if (code == 200) {
+    const String sender = kept->http.header("X-Message-Sender");
+    card.sender = sender == "website" ? kToWebsite : kToOtherTv;
+    card.replay = kept->http.header("X-Message-Replay") == "1";
+    copyText(card.from, kept->http.header("X-Message-From").c_str());
+  }
+  const bool good = readPicture(code, [stoppable] { return stoppable && interrupted(); });
+  if (code == 200) finish(good);
+  else skipBody(code);
+  return good;
+}
+bool fetchInbox(uint32_t before) {
+  memory_report::Step step("inbox");
+  char text[512];
+  if (getText("inbox", before ? String("/device/messages?before=") + before : String("/device/messages"), text, sizeof(text)) != 200)
+    return false;
+  Inbox found;
+  if (!parseInbox(text, found)) return false;
+  portENTER_CRITICAL(&lock);
+  sharedInbox = found;
+  portEXIT_CRITICAL(&lock);
+  unreadCount = found.unread;
+  if (!before) {
+    uint32_t newest = 0;
+    for (int i = found.count - 1; i >= 0; --i) if (found.rows[i].unread) newest = found.rows[i].id;
+    if (newest || !found.unread) unreadId = newest;
+  }
+  return true;
+}
+void fetchReplies() {
+  memory_report::Step step("replies");
+  char text[160];
+  Replies list = {};
+  if (getText("replies", "/device/replies", text, sizeof(text)) == 200 && parseReplies(text, list)) settings::saveReplies(list);
+}
+// Returns when to try again, in milliseconds.
+uint32_t fetchClock() {
+  memory_report::Step step("clock");
+  char text[384];
+  const int code = getText("clock", "/device/clock", text, sizeof(text));
+  if (code != 200) return code == 404 ? 3600000 : 300000;
+  Clock found;
+  parseClock(text, found);
+  if (found.hasOffset) settings::saveOffset(found.offset);
+  else found.offset = settings::offset();
+  portENTER_CRITICAL(&lock);
+  sharedClock = found;
+  portEXIT_CRITICAL(&lock);
+  return 1800000;
+}
+// True unless it should be tried again later.
+bool sendRead(uint32_t id) {
+  memory_report::Step step("read receipt");
+  const int code = call("read", "POST", String("/device/messages/") + id + "/read");
+  skipBody(code);
+  if (code != 204 && code != 404) return false;
+  settings::doneRead(id);
+  return true;
+}
+bool sendOutgoing(const saved::Outgoing& message) {
+  memory_report::Step step("send");
+  String path = "/device/messages?to=";
+  if (message.to & kToWebsite) path += "website";
+  if (message.to == (kToWebsite | kToOtherTv)) path += ",";
+  if (message.to & kToOtherTv) path += strcmp(TV_SERVER_USER, "tv-local") ? "tv-local" : "tv-remote";
+  path += String("&send_id=") + message.sendId;
+  if (message.reply) path += String("&reply=") + message.reply;
+  const int code = call("send", "POST", path, message.reply ? 0 : message.length);
+  skipBody(code);
+  const Answer answer = sendAnswer(code);
+  if (answer == Answer::Retry) { tell(News::Waiting); return false; }
+  saved::clearOutgoing();
+  sending = false;
+  tell(answer == Answer::Sent ? News::Sent : News::Refused);
+  return true;
+}
+
+// --- The picture memory coming back ---
+void returned(const Return& back) {
+  ownsFrame = true;
+  if (lent.kind == Kind::Photo && back.shown) photoShown();
+  if (lent.kind == Kind::Card && cardUnsaved) saved::saveCard(shownCard);  // For replay, and offline.
+  cardUnsaved = false;
+  if (back.use == Use::Keep) {
+    if (!saved::saveDraft(back.length)) Serial.println("[Draw] Could not save the drawing.");
+  } else if (back.use == Use::Send) {
+    if (saved::saveOutgoing(back.to, 0, back.length)) saved::saveDraft(0);
+    else {
+      saved::saveDraft(back.length);
+      sending = false;
+      tell(News::NotSaved);
+    }
+  }
+}
+
+void answer(const Request& request, bool online) {
+  Loan loan = {};
+  loan.ticket = request.ticket;
+  loan.id = request.id;
+  switch (request.ask) {
+    case Ask::Inbox: {
+      const bool good = online && fetchInbox(request.id);
+      tell(good ? News::Inbox : News::Failed, request.ticket);
+      if (good && !request.id && !interrupted()) fetchReplies();
+      return;
+    }
+    case Ask::Card: {
+      saved::Card card = {};
+      bool good = saved::cardId() == request.id && saved::loadCard(card);
+      if (!good && online) good = cardUnsaved = fetchCard(request.id, card, true);
+      if (!good) { tell(News::Failed, request.ticket); return; }
+      shownCard = card;
+      loan.kind = Kind::Card;
+      loan.sender = card.sender;
+      loan.replay = card.replay;
+      memcpy(loan.from, card.from, sizeof(loan.from));
+      break;
+    }
+    case Ask::Lines: {
+      memory_report::Step step("replay");
+      const int code = online ? call("strokes", "GET", String("/device/messages/") + request.id + "/strokes") : -1;
+      const int size = code == 200 ? kept->http.getSize() : 0;
+      const bool good = size > 0 && size <= 32768 && readBody(size, toFrame, interrupted);
+      if (online) finish(good);
+      if (!good) { tell(News::Failed, request.ticket); return; }
+      loan.kind = Kind::Lines;
+      loan.length = size;
+      break;
+    }
+    case Ask::Paper:
+      loan.kind = Kind::Paper;
+      loan.length = saved::loadDraft();
+      break;
+    case Ask::Previous:
+      goingBack = historyCount >= 3;
+      return;
+  }
+  lend(loan);
 }
 
 void heartbeat() {
   memory_report::Step step("check-in");
-  WiFiClientSecure tls;
-  HTTPClient http;
-  if (!prepareHttp(http, tls, "/device/heartbeat")) return;
-  const uint32_t requestStarted = millis();
-  int code = http.POST(String(""));
-  reportHttpAttempt("heartbeat", code, requestStarted, tls);
-  http.end();
+  const int code = call("heartbeat", "POST", "/device/heartbeat");
+  skipBody(code);
   Serial.printf("[Server] Check-in HTTP %d.\n", code);
 }
 
 void worker(void*) {
-  uint8_t token = 1;
-  bool ownsBuffer = true;
   bool networkReported = false;
-  if (loadCache()) {
-    xQueueSend(readyQueue, &token, portMAX_DELAY);
-    ownsBuffer = false;
+  uint32_t lastBeat = millis() - 30000, lastOta = millis() - 600000, lastPhoto = millis() - 5000;
+  uint32_t lastClock = 0, clockWait = 0, lastRead = millis() - 60000, lastSend = millis() - 60000;
+  uint32_t lastCard = millis() - 60000, lastLook = 0;
+  saved::begin();
+  String cachedId;
+  if (saved::loadPhoto(cachedId)) {
+    Loan loan = {};
+    loan.id = 1;  // Not part of the order; ask for the first picture on startup.
+    lend(loan);
   }
+  saved::Outgoing outgoing;
+  bool outgoingWaiting = saved::waiting(outgoing);
+  sending = outgoingWaiting;
   memory_report::step("idle");
-  uint32_t lastBeat = millis() - 30000, lastOta = millis() - 600000, lastFetch = millis() - 5000;
-  for (;;) {
-    if (!ownsBuffer) ownsBuffer = xQueueReceive(freeQueue, &token, 0) == pdTRUE;
-    if (WiFi.status() == WL_CONNECTED && time(nullptr) >= 1735689600) {
-      if (!networkReported) {
-        IPAddress resolved;
-        if (WiFi.hostByName(TV_SERVER_HOST, resolved)) {
-          Serial.print("[HTTPS] Server resolves to ");
-          Serial.println(resolved);
-        } else Serial.println("[HTTPS] Server DNS lookup failed.");
-        Serial.printf("[HTTPS] Clock epoch=%lld; free byte RAM=%u; largest=%u.\n",
-                      static_cast<long long>(time(nullptr)), heap_caps_get_free_size(MALLOC_CAP_8BIT),
-                      heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
-        networkReported = true;
+  for (;; vTaskDelay(pdMS_TO_TICKS(mode == Mode::Photos ? 100 : 20))) {
+    Return back;
+    if (!ownsFrame && xQueueReceive(freeQueue, &back, 0) == pdTRUE) {
+      returned(back);
+      if (back.use == Use::Send) {
+        outgoingWaiting = saved::waiting(outgoing);
+        lastSend = millis() - 60000;
       }
-      if (millis() - lastBeat >= 30000) { lastBeat = millis(); heartbeat(); }
-      if (ownsBuffer && millis() - lastFetch >= 5000) {
-        lastFetch = millis();
-        if (fetchFrame()) {
-          {
-            memory_report::Step step("offline save");
-            saveCache();
-          }
-          xQueueSend(readyQueue, &token, portMAX_DELAY);
-          ownsBuffer = false;
-        } else {
-          // Includes empty/single-picture catalogues; avoid continuous polling.
-          vTaskDelay(pdMS_TO_TICKS(1000));
-        }
-      }
-      if (millis() - lastOta >= 600000) { lastOta = millis(); ota::check(); }
     }
-    vTaskDelay(pdMS_TO_TICKS(100));
+    if (replyId) {
+      const uint32_t reply = replyId;
+      outgoingWaiting = saved::saveOutgoing(replyTo, reply, 0) && saved::waiting(outgoing);
+      lastSend = millis() - 60000;
+      if (!outgoingWaiting) { sending = false; tell(News::NotSaved); }
+      replyId = 0;
+    }
+    const bool online = WiFi.status() == WL_CONNECTED && time(nullptr) >= 1735689600;
+    Request request;
+    if (xQueuePeek(requests, &request, 0) == pdTRUE && (ownsFrame || request.ask == Ask::Inbox)) {
+      if (xQueueReceive(requests, &request, 0) == pdTRUE) answer(request, online);
+      continue;
+    }
+    if (kept && (!keepLink() || !online || millis() - lastUsed > kIdleLinkMs)) hangUp();
+    if (!online) {
+      if (outgoingWaiting && millis() - lastSend >= 30000) { lastSend = millis(); tell(News::Waiting); }
+      continue;
+    }
+    if (!networkReported) {
+      IPAddress resolved;
+      if (WiFi.hostByName(TV_SERVER_HOST, resolved)) {
+        Serial.print("[HTTPS] Server resolves to ");
+        Serial.println(resolved);
+      } else Serial.println("[HTTPS] Server DNS lookup failed.");
+      Serial.printf("[HTTPS] Clock epoch=%lld; free byte RAM=%u; largest=%u.\n",
+                    static_cast<long long>(time(nullptr)), heap_caps_get_free_size(MALLOC_CAP_8BIT),
+                    heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+      networkReported = true;
+    }
+    if (millis() - lastBeat >= 30000) { lastBeat = millis(); heartbeat(); continue; }
+    if (outgoingWaiting && millis() - lastSend >= 30000) {
+      outgoingWaiting = !sendOutgoing(outgoing);
+      lastSend = millis();
+      continue;
+    }
+    uint32_t read;
+    if (settings::nextRead(read) && millis() - lastRead >= 10000) {
+      if (!sendRead(read)) lastRead = millis();
+      continue;
+    }
+    if (mode == Mode::Menu || mode == Mode::Messages) continue;
+    if (millis() - lastClock >= clockWait) { clockWait = fetchClock(); lastClock = millis(); continue; }
+    if (mode == Mode::Clock) {  // Photos bring the unread count. Without them, look once a minute.
+      if (millis() - lastLook >= 60000) { lastLook = millis(); fetchInbox(0); }
+      continue;
+    }
+    if (ownsFrame && unreadId && unreadId != saved::cardId() && millis() - lastCard >= 60000) {
+      lastCard = millis();  // Fetch the newest unread message early, so it opens at once.
+      saved::Card card;
+      if (fetchCard(unreadId, card, true)) saved::saveCard(card);
+      continue;
+    }
+    if (ownsFrame && millis() - lastPhoto >= 5000) {
+      lastPhoto = millis();
+      if (fetchPhoto()) {
+        {
+          memory_report::Step step("offline save");
+          saved::savePhoto(offeredId);
+        }
+        if (!interrupted()) lend(Loan{});
+      } else vTaskDelay(pdMS_TO_TICKS(1000));  // Includes empty/single-picture catalogues.
+      continue;
+    }
+    if (millis() - lastOta >= 600000) {
+      lastOta = millis();
+      hangUp();
+      ota::check();
+    }
   }
-}
 }
 
+uint8_t ask(Ask what, uint32_t id) {
+  if (!requests) return 0;
+  if (!++lastTicket) ++lastTicket;
+  // A photo waiting to be shown holds the memory that the answer may need.
+  Loan loan;
+  if (what != Ask::Inbox && xQueuePeek(readyQueue, &loan, 0) == pdTRUE && take(loan)) giveBack(false);
+  const Request request{what, lastTicket, id};
+  xQueueReset(requests);
+  xQueueSend(requests, &request, 0);
+  return lastTicket;
+}
+void giveBack(const Return& back) { xQueueSend(freeQueue, &back, portMAX_DELAY); }
+}  // namespace
+
 void begin() {
-  // Dedicated IRAM is preferred before DRAM; preserve byte-accessible RAM for TLS.
-  size_t iramBytes = 0;
-  for (auto& block : blocks) {
-    block = static_cast<uint32_t*>(heap_caps_malloc(kBlock, MALLOC_CAP_EXEC | MALLOC_CAP_32BIT));
-    if (block) iramBytes += kBlock;
-    else block = static_cast<uint32_t*>(malloc(kBlock));
-    if (!block) {
-      for (auto& allocation : blocks) { free(allocation); allocation = nullptr; }
-      Serial.println("[Player] Insufficient RAM; startup screen remains visible.");
-      return;
-    }
-    // Partial network words use read/modify/write, so initialize with word stores.
-    volatile uint32_t* words = block;
-    for (size_t i = 0; i < kBlock / sizeof(uint32_t); ++i) words[i] = 0;
-    if (!checkWordStorage(words, kBlock)) {
-      for (auto& allocation : blocks) { free(allocation); allocation = nullptr; }
-      Serial.println("[Player] Frame memory self-test failed; startup screen retained.");
-      return;
-    }
-  }
-  Serial.printf("[Player] Frame storage: %u bytes IRAM, %u bytes DRAM.\n",
-                static_cast<unsigned>(iramBytes), static_cast<unsigned>(kBytes - iramBytes));
-  Serial.println("[Player] Frame memory self-test passed.");
+  if (!frame::begin()) return;
   Serial.printf("[Player] Free byte RAM=%u; largest block=%u (before Wi-Fi).\n",
                 heap_caps_get_free_size(MALLOC_CAP_8BIT), heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
-  readyQueue = xQueueCreate(1, sizeof(uint8_t));
-  freeQueue = xQueueCreate(1, sizeof(uint8_t));
-  if (!readyQueue || !freeQueue ||
+  sharedClock.offset = settings::offset();
+  readyQueue = xQueueCreate(1, sizeof(Loan));
+  freeQueue = xQueueCreate(1, sizeof(Return));
+  requests = xQueueCreate(1, sizeof(Request));
+  newsQueue = xQueueCreate(6, sizeof(Item));
+  if (!readyQueue || !freeQueue || !requests || !newsQueue ||
       xTaskCreatePinnedToCore(worker, "tv-network", 12288, nullptr, 1, nullptr, 0) != pdPASS)
     Serial.println("[Player] Could not start network worker.");
 }
 
-bool drawReady(TFT_eSPI& display) {
-  if (!readyQueue || (displayed && millis() - lastDisplay < 5000)) return false;
-  uint8_t token;
-  if (xQueueReceive(readyQueue, &token, 0) != pdTRUE) return false;
-  // Wire-format RGB565 is already big-endian; do not swap again.
-  display.setSwapBytes(false);
-  for (size_t i = 0; i < kBlocks; ++i) {
-    for (size_t row = 0; row < kRows; ++row) {
-      loadWordBytes(blocks[i], row * sizeof(displayRow), reinterpret_cast<uint8_t*>(displayRow), sizeof(displayRow));
-      display.pushImage(0, i * kRows + row, 320, 1, displayRow);
-    }
-  }
-  lastDisplay = millis();
-  displayed = true;
-  xQueueSend(freeQueue, &token, 0);
+bool healthy() { return displayed && serverVerified; }
+void setMode(Mode wanted) { mode = wanted; }
+bool take(Loan& loan) { return readyQueue && xQueueReceive(readyQueue, &loan, 0) == pdTRUE; }
+void giveBack(bool shown) {
+  if (shown) displayed = true;
+  giveBack(Return{shown, Use::Nothing, 0, 0});
+}
+void keepDrawing(size_t length) { giveBack(Return{false, Use::Keep, 0, uint16_t(length)}); }
+void sendDrawing(size_t length, uint8_t to) {
+  sending = true;
+  giveBack(Return{false, Use::Send, to, uint16_t(length)});
+}
+uint8_t askInbox(uint32_t before) { return ask(Ask::Inbox, before); }
+uint8_t askCard(uint32_t id) { return ask(Ask::Card, id); }
+uint8_t askLines(uint32_t id) { return ask(Ask::Lines, id); }
+uint8_t askPaper() { return ask(Ask::Paper, 0); }
+void previousPhoto() { ask(Ask::Previous, 0); }
+void opened(uint32_t id) {
+  if (unreadId == id) { unreadId = 0; if (unreadCount) --unreadCount; }
+  settings::addRead(id);
+}
+bool sendBusy() { return sending; }
+bool sendReply(uint32_t reply, uint8_t to) {
+  if (sending || replyId) return false;
+  sending = true;
+  replyTo = to;
+  replyId = reply;
   return true;
 }
-
-bool healthy() { return displayed && serverVerified; }
+bool hear(Item& item) { return newsQueue && xQueueReceive(newsQueue, &item, 0) == pdTRUE; }
+void inbox(Inbox& out) {
+  portENTER_CRITICAL(&lock);
+  out = sharedInbox;
+  portEXIT_CRITICAL(&lock);
 }
+void clock(Clock& out) {
+  portENTER_CRITICAL(&lock);
+  out = sharedClock;
+  portEXIT_CRITICAL(&lock);
+}
+uint16_t unread(uint32_t& newest) { newest = unreadId; return unreadCount; }
+bool quiet() { return !connected; }
+}  // namespace player
