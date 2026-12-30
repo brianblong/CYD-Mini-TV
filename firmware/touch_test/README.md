@@ -163,6 +163,27 @@ as low as before. Normal builds therefore keep the limit of 32.
   is dropped. That is a guess; the log only shows that the data stopped or the connection closed.
 - Having no failed connections proves little. Those 13 came in one 50-second spell in 66 minutes.
 
+### What the bursts are, and the fix, 2026-12-30
+
+A 20-minute run that counted incoming data on the Home TV found that nearly everything delivered in
+the largest bursts was meant for every device or a group: mostly device discovery (mDNS, SSDP),
+address lookups (ARP) and IPv6. Each takes a full 2,308-byte buffer, however small it is.
+[`wifi_filter.cpp`](../src/wifi_filter.cpp) now drops these as they arrive. The same run with it:
+
+| 20 minutes, Home TV | Before | With the filter |
+| --- | --- | --- |
+| Lowest total memory | 380 bytes | 7,888 bytes |
+| Minutes below 4 KB | 20 of 20 | 0 of 20 |
+| Wi-Fi buffers refused | 1,134 of 9,489 | 1 of 8,267 |
+| Photos shown | 68 | 66 |
+| Photos that broke off, failed connections, restarts | 0 | 0 |
+
+It just misses the review's targets of 8 KB and no refusals. After this run the filter also began
+dropping group messages that a router sends to each device by name.
+
+The refused buffers were never looked at, so what was in them is a guess. The filter hasn't been
+tried on the Away TV's network.
+
 ## Notes
 
 - The touch pins come from the [community pin list](https://github.com/witnessmenow/ESP32-Cheap-Yellow-Display/blob/main/PINS.md):

@@ -50,6 +50,12 @@ shown by your operating system.
 The `cyd_st7789_check` environment compiles with blank example settings for safe
 validation. Do not flash that environment to a device you expect to connect.
 
+## Shared Wi-Fi messages
+
+Devices on a network often send messages to every other device. The Wi-Fi driver holds a 2.3 KB
+buffer for each, so a burst could use all of the TV's memory. `wifi_filter.cpp` drops the ones the
+TV doesn't use as they arrive. [The measurements](touch_test/README.md#results) are with the touch test.
+
 ## Memory report
 
 Every minute the serial monitor shows three `[Memory]` lines, each with the time since
