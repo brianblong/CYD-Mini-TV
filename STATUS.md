@@ -53,9 +53,9 @@ private signing material, deployment addresses, and machine-specific settings.
   Both passed on the Home TV on 2026-12-28. See [the results](firmware/touch_test/README.md).
   Drawing must join points into lines. Buy no speaker yet.
 - **Memory blocks step 3.** Bursts of incoming Wi-Fi data can take nearly all of it
-  ([results](firmware/touch_test/README.md#results)). On 2026-12-30 a limit of 6 buffers instead of
-  32 kept memory above 1.7 KB for 20 minutes, but 5 of 63 photos broke off partway, so normal
-  builds don't use it. Next, if Brian agrees: the same run with 10. Branch `memory-report`.
+  ([results](firmware/touch_test/README.md#results)). On 2026-12-30, limits of 6 and 10
+  buffers instead of 32 each ran for 20 minutes. Six broke 5 of 63 photos; ten didn't save memory.
+  Normal builds stay at 32. Next, if Brian agrees: a test build that counts what the bursts are.
 - The Home TV is on USB at the Proxmox node, running that test (`cyd_st7789_wifi_limit`). Restore its
   backup when done, then delete the copied settings, builds and backup from both servers.
 - When both TVs get the touch update, change both Wi-Fi passwords and both TV logins too.
