@@ -212,6 +212,10 @@ Fixes that followed, tested on the Home TV with the test website:
 | A connection could start before the last one's memory was free | It waits up to 3 seconds for room | A forced one-second shortage: waited, then connected. A five-second one: that connection failed, the next worked |
 | A release could be built with the wrong update key, so the TV would refuse all later updates | `release.py` refuses to sign it | Unit test |
 
+With these fixes the normal build ran on the live website for 21 minutes: 66 photos, none broken
+off, no failed connections or restarts, lowest memory 8,908 bytes. It waited for memory 10 times,
+for 0.15 to 0.75 seconds, and each connection then worked.
+
 Not tested: a planned check with real fingers, the setup crosses, how drawing feels, sound, colors
 on the panel, the live website's new routes, and the Away TV or its network.
 
