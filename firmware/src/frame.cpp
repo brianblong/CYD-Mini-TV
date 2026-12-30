@@ -3,6 +3,9 @@
 #include <mbedtls/sha256.h>
 #include "frame.h"
 #include "word_storage.h"
+#ifdef MINI_TV_UI_TEST
+#include "ui.h"
+#endif
 
 namespace frame {
 namespace {
@@ -74,6 +77,15 @@ void hash(uint8_t* digest) {
 }
 
 void draw(TFT_eSPI& display, int top, int bottom) {
+#ifdef MINI_TV_UI_TEST
+  if (&display != &ui::display()) {  // A screenshot strip: pushImage() would go to the panel instead.
+    for (int row = top; row < bottom; ++row) {
+      load(row * sizeof(displayRow), reinterpret_cast<uint8_t*>(displayRow), sizeof(displayRow));
+      for (int x = 0; x < 320; ++x) display.drawPixel(x, row, __builtin_bswap16(displayRow[x]));
+    }
+    return;
+  }
+#endif
   // Wire-format RGB565 is already big-endian; do not swap again.
   display.setSwapBytes(false);
   for (int row = top; row < bottom; ++row) {

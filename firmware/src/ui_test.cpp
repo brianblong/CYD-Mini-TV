@@ -16,7 +16,7 @@ size_t used = 0;
 // It proves the drawing code, not the panel.
 void screenshot() {
   TFT_eSprite strip(&ui::display());
-  constexpr int kStrip = 16;
+  constexpr int kStrip = 8;
   if (!strip.createSprite(320, kStrip)) { Serial.println("[Shot] no memory"); return; }
   Serial.printf("[Shot] begin %s\n", ui::screenName());
   for (int top = 0; top < 240; top += kStrip) {
@@ -49,13 +49,17 @@ void run() {
 }  // namespace
 bool reading(touch_input::Reading& out) { out = scripted; return true; }
 void update() {
+  // A press needs a few readings to count, even when commands queued up during a slow repaint.
+  static int wait = 0;
+  if (wait > 0) { --wait; return; }
   while (Serial.available()) {
     const char c = Serial.read();
     if (c != '\n') { if (used < sizeof(line) - 1) line[used++] = c; continue; }
     line[used] = 0;
     used = 0;
     run();
-    return;  // One command per loop, so no press is skipped.
+    wait = 4;
+    return;
   }
 }
 }  // namespace ui_test

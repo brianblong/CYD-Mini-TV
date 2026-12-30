@@ -181,7 +181,7 @@ void drawPoint(TFT_eSPI& d, const Record& r, Point from, Point to) {
   else art::line(d, from, to, r.size, art::inks[r.color]);
 }
 void paintCanvas(TFT_eSPI& d) {
-  d.fillScreen(art::kPaper);  // Lines may run under the buttons, which are painted afterward.
+  d.fillRect(0, 0, 320, 240, art::kPaper);  // Lines may run under the buttons, which are painted afterward.
   size_t at = 0;
   Record r;
   while (pen.next(at, r)) {
@@ -211,7 +211,7 @@ void paintTools(TFT_eSPI& d) {
   art::button(d, tool(4), "Close");
   art::button(d, tool(5), "Send", true);
 }
-constexpr uint8_t kWidths[] = {3, 9, 19};
+constexpr uint8_t kWidths[] = {5, 11, 22};
 Box swatch(int i) { return {int16_t(i % 4 * 80), int16_t(78 + i / 4 * 56), 80, 56}; }
 Box penBox(int i) { return i < 3 ? Box{int16_t(i * 107), 78, 107, 50} : Box{int16_t((i - 3) * 53), 128, 53, 62}; }
 void paintPanel(TFT_eSPI& d) {
@@ -260,7 +260,7 @@ void message(TFT_eSPI& d, const char* first, const char* second, uint16_t ink) {
 }
 void paintHome(TFT_eSPI& d) {
   static const char* const names[] = {"Pictures", "Messages", "Draw", "Clock"};
-  d.fillScreen(art::kNight);
+  d.fillRect(0, 0, 320, 240, art::kNight);
   art::text(d, "Mini TV", 12, 22, Face::Title, art::kCream, ML_DATUM);
   if (timeKnown()) {
     char clock[12];
@@ -281,7 +281,7 @@ void paintHome(TFT_eSPI& d) {
   art::button(d, {214, kFootTop, 106, 50}, soundOn ? "Sound on" : "Sound off");
 }
 void paintClock(TFT_eSPI& d) {
-  d.fillScreen(art::kNight);
+  d.fillRect(0, 0, 320, 240, art::kNight);
   art::text(d, "CH 04", 308, 18, Face::Title, art::kGreen, MR_DATUM);
   if (!timeKnown()) { message(d, "Finding the time...", nullptr, art::kCream); return; }
   const Moment m = now();
@@ -308,7 +308,7 @@ void paintClock(TFT_eSPI& d) {
   if (count) art::text(d, "Weather data by Open-Meteo.com", 160, 228, Face::Small, art::kRule);
 }
 void paintInbox(TFT_eSPI& d) {
-  d.fillScreen(art::kPaper);
+  d.fillRect(0, 0, 320, 240, art::kPaper);
   art::text(d, "Messages", 12, 20, Face::Title, art::kInk, ML_DATUM);
   if (waiting == Wait::Page) message(d, "Loading...", nullptr, art::kInk);
   else if (failed) message(d, "Can't reach the website.", "Go back and try again.", art::kInk);
@@ -333,7 +333,7 @@ void paintInbox(TFT_eSPI& d) {
 }
 void paintCard(TFT_eSPI& d) {
   if (waiting == Wait::Card || failed) {
-    d.fillScreen(art::kPaper);
+    d.fillRect(0, 0, 320, 240, art::kPaper);
     if (failed) message(d, "Can't open this message.", "Tap to go back.", art::kInk);
     else message(d, "Loading...", nullptr, art::kInk);
     return;
@@ -342,7 +342,7 @@ void paintCard(TFT_eSPI& d) {
   if (buttonsShown) paintCardButtons(d);
 }
 void paintReplies(TFT_eSPI& d) {
-  d.fillScreen(art::kNight);
+  d.fillRect(0, 0, 320, 240, art::kNight);
   art::text(d, "Reply", 12, 22, Face::Title, art::kCream, ML_DATUM);
   if (player::sendBusy()) message(d, "The last message is", "still waiting to be sent.", art::kCream);
   else if (!replies.count) message(d, "No quick replies yet.", "They are set on the website.", art::kCream);
@@ -356,7 +356,7 @@ void paintReplies(TFT_eSPI& d) {
 }
 void paintDraw(TFT_eSPI& d) {
   if (waiting == Wait::Paper) {
-    d.fillScreen(art::kPaper);
+    d.fillRect(0, 0, 320, 240, art::kPaper);
     message(d, "Getting the paper...", nullptr, art::kInk);
     return;
   }
@@ -366,7 +366,7 @@ void paintDraw(TFT_eSPI& d) {
 }
 void paintSendTo(TFT_eSPI& d) {
   static const char* const names[] = {"The website", "The other TV", "Both"};
-  d.fillScreen(art::kNight);
+  d.fillRect(0, 0, 320, 240, art::kNight);
   art::text(d, "Send it to", 12, 22, Face::Title, art::kCream, ML_DATUM);
   if (player::sendBusy()) message(d, "The last message is still waiting.", "This drawing is saved for later.", art::kCream);
   else for (int i = 0; i < 3; ++i) {
@@ -376,7 +376,7 @@ void paintSendTo(TFT_eSPI& d) {
   art::button(d, {0, kFootTop, 320, 50}, "Back");
 }
 void paintSent(TFT_eSPI& d) {
-  d.fillScreen(art::kNight);
+  d.fillRect(0, 0, 320, 240, art::kNight);
   switch (outcome) {
     case Outcome::Sending: message(d, "Sending...", nullptr, art::kCream); break;
     case Outcome::Sent: art::stamp(d, 0, 160, 56, 40); message(d, "Sent!", nullptr, art::kCream); break;
@@ -390,7 +390,7 @@ void paintSent(TFT_eSPI& d) {
 constexpr int kInset = 30;
 const TouchPair corners[] = {{kInset, kInset}, {320 - kInset, kInset}, {320 - kInset, 240 - kInset}, {kInset, 240 - kInset}};
 void paintCalibrate(TFT_eSPI& d) {
-  d.fillScreen(art::kNight);
+  d.fillRect(0, 0, 320, 240, art::kNight);
   art::text(d, "Set up touch", 160, 88, Face::Title, art::kCream);
   art::text(d, "Hold on each cross until it moves.", 160, 118, Face::Text, art::kCream);
   if (calibrationNote[0]) art::text(d, calibrationNote, 160, 146, Face::Text, art::kStar);
@@ -700,7 +700,7 @@ void updateLoans() {
     replaying = true;
     replayAt = replayPoint = 0;
     replayRecord = {};
-    tft->fillScreen(art::kPaper);
+    tft->fillRect(0, 0, 320, 240, art::kPaper);
   } else {
     pen = PenLines<frame::Memory>(memory, loan.length);
     if (!pen.valid()) pen.clear();

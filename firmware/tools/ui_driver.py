@@ -83,7 +83,7 @@ def png(name, rows):
                                          + chunk(b"IDAT", zlib.compress(data)) + chunk(b"IEND", b""))
 
 
-def shot(name):
+def shot(name, again=True):
     lines.clear()
     send("shot")
     end = time.time() + 25
@@ -94,14 +94,19 @@ def shot(name):
         parts = line.split()
         if parts[:1] == ["[Shot]"] and len(parts) > 2 and parts[1].isdigit():
             row = []
-            for run in parts[2:]:
-                color, count = run.split("*")
-                row += [int(color, 16)] * int(count)
+            try:
+                for run in parts[2:]:
+                    color, count = run.split("*")
+                    row += [int(color, 16)] * int(count)
+            except ValueError:
+                continue
             rows[int(parts[1])] = row
     lines.clear()
     good = len(rows) == 240 and all(len(row) == 320 for row in rows.values())
     if good:
         png(name, [rows[y] for y in range(240)])
+    if not good and again:  # Another log line can land in the middle of a row.
+        return shot(name, False)
     print("shot", name, "saved" if good else f"FAILED ({len(rows)} rows)", flush=True)
 
 
