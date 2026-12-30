@@ -65,6 +65,9 @@ void update() {
   print("Lowest this minute", minute);
   print("Lowest since start", boot);
   print("Sum of area lows, last fell", floor);
+  const TaskHandle_t worker = xTaskGetHandle("tv-network");
+  Serial.printf("[Memory] Least unused stack: main %u, network %u bytes.\n", uxTaskGetStackHighWaterMark(nullptr),
+                worker ? uxTaskGetStackHighWaterMark(worker) : 0);
 }
 
 void step(const char* name) {

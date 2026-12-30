@@ -6,6 +6,9 @@ Only the /device/ routes answer, so the website itself isn't exposed.
 
     python firmware/tools/ui_portal.py --address <this computer's address on the TV's network>
 
+To test a wireless update, add --publish <build> --number <version>. It is signed with a
+throwaway key that only this test build accepts, and the running test website offers it.
+
 Write one word to the control file it names to make the next sent message fail:
 "before" (no answer, not saved), "after" (saved, but no answer) or "busy" (503).
 """
@@ -48,15 +51,57 @@ def certificate(address, folder):
     return path, pem
 
 
+def update_key(folder):
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    path = folder / "update.pem"
+    if not path.exists():
+        path.touch(mode=0o600)
+        path.write_bytes(ec.generate_private_key(ec.SECP256R1()).private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    key = serialization.load_pem_private_key(path.read_bytes(), password=None)
+    return key, key.public_key().public_bytes(serialization.Encoding.PEM,
+                                              serialization.PublicFormat.SubjectPublicKeyInfo).decode()
+
+
+def publish(folder, binary, number):
+    """The same manifest as release.py, for a test build with a throwaway key."""
+    import hashlib
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    data = binary.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    message = f"MINITV1\n{USER}\ncyd-st7789-4m-v1\n{number}\n{len(data)}\n{digest}\n".encode()
+    target = folder / "firmware" / USER
+    target.mkdir(parents=True, exist_ok=True)
+    (target / f"{digest}.bin").write_bytes(data)
+    signature = update_key(folder)[0].sign(message, ec.ECDSA(hashes.SHA256())).hex().encode()
+    (target / "new").write_bytes(message + signature + b"\n")
+    (target / "new").replace(target / "manifest.txt")
+    print("Published test update", number)
+
+
+def quoted(name, text):
+    return f"#define {name} \\\n" + " \\\n".join(f'  "{line}\\n"' for line in text.strip().splitlines()) + "\n"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--address", required=True, type=lambda text: str(ipaddress.ip_address(text)))
     parser.add_argument("--port", type=int, default=8443)
     parser.add_argument("--folder", type=Path, default=None, help="keep the certificate, password and data here")
     parser.add_argument("--fonts", type=Path, help="folder with the two card fonts, if they aren't installed")
+    parser.add_argument("--publish", type=Path, help="offer this build as an update, then stop")
+    parser.add_argument("--number", type=int)
     options = parser.parse_args()
     folder = options.folder or Path(tempfile.mkdtemp(prefix="mini-tv-ui-"))
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+
+    if options.publish:
+        publish(folder, options.publish, options.number)
+        return
 
     saved = folder / "password"
     if saved.exists() and (folder / "server.pem").exists():  # Same details, so the TV needn't be flashed again.
@@ -72,10 +117,11 @@ def main():
     header.write_text(
         "#pragma once\n// Written by tools/ui_portal.py. Throwaway values, ignored by Git.\n"
         f'#define TEST_PORTAL_HOST "{options.address}"\n#define TEST_PORTAL_PORT {options.port}\n'
-        f'#define TEST_PORTAL_PASSWORD "{password}"\n#define TEST_PORTAL_CERTIFICATE \\\n'
-        + " \\\n".join(f'  "{line}\\n"' for line in pem.strip().splitlines()) + "\n")
+        f'#define TEST_PORTAL_PASSWORD "{password}"\n'
+        + quoted("TEST_PORTAL_CERTIFICATE", pem) + quoted("TEST_PORTAL_UPDATE_KEY", update_key(folder)[1]))
 
-    os.environ.update(DEVICE_HEARTBEATS_ENABLED="true", LOCAL_TIMEZONE="America/New_York", REMOTE_TIMEZONE="America/Chicago")
+    os.environ.update(DEVICE_HEARTBEATS_ENABLED="true", LOCAL_TIMEZONE="America/New_York", FIRMWARE_DIR=str((folder / "firmware").resolve()),
+                      REMOTE_TIMEZONE="America/Chicago")
     sys.path.insert(0, str(HERE.parents[1] / "homelab" / "portal"))
     import cards
     if options.fonts:

@@ -15,7 +15,6 @@ struct Card { uint32_t id; char from[16]; uint8_t sender; bool replay; };
 uint32_t cardId();  // 0 when there is none.
 bool loadCard(Card& card);  // Into the picture memory.
 void saveCard(const Card& card);  // From the picture memory.
-void forgetCard();
 
 size_t loadDraft();  // Into the start of the picture memory. Returns its length.
 bool saveDraft(size_t length);

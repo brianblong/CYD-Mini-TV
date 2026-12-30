@@ -175,10 +175,6 @@ void saveCard(const Card& wanted) {
       esp_partition_write(area, kCardAt, &record, sizeof(record)) != ESP_OK) return;
   card = wanted.id;
 }
-void forgetCard() {
-  if (card && roomForMessages) erase(kCardAt, kSector);
-  card = 0;
-}
 
 size_t loadDraft() {
   if (draftSlot < 0 || !draftLength || !readData(kDraftAt + draftSlot * kSmall, draftLength)) return 0;

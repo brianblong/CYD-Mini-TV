@@ -1,6 +1,7 @@
 # The touch update: the plan
 
-Status: scope chosen by Brian on 2026-12-26. Step 2 (website) is built but not live. The exact
+Status: scope chosen by Brian on 2026-12-26. Steps 1 to 5 are built, and step 6
+(going live) hasn't started. The exact
 device routes are in [the device protocol](../../homelab/portal/DEVICE_PROTOCOL.md).
 Mockups: [website](mockups/website.html) and [TV screens](mockups/tv.html).
 

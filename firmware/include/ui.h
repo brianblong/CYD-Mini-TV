@@ -7,5 +7,8 @@ void begin(TFT_eSPI& display);
 void update();
 TFT_eSPI& display();
 const char* screenName();
+#ifdef MINI_TV_UI_TEST
+void fillPaper(int points);
+#endif
 void paint(TFT_eSPI& target);  // Draws the current screen again, for test screenshots.
 }

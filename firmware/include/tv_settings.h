@@ -18,7 +18,7 @@
 #endif
 
 #if defined(MINI_TV_UI_TEST)
-// Written by tools/test_portal.py and ignored by Git: a throwaway address, password and
+// Written by tools/ui_portal.py and ignored by Git: a throwaway address, password and
 // certificate, so tests never touch the live website.
 #include "test_portal.h"
 #undef TV_SERVER_PASSWORD

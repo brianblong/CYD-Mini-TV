@@ -10,7 +10,9 @@ namespace touch {
 namespace {
 constexpr int kSettle = 3;  // The first readings of a press wander, and gaps this short are noise.
 TouchCalibration2D fit = {};
-bool ready = false, down = false;
+constexpr uint32_t kStuckMs = 60000;  // Longer than anyone presses, so the chip must be wrong.
+uint32_t downSince = 0;
+bool ready = false, down = false, stuck = false;
 int held = 0, quiet = 0;
 Press last = {};
 
@@ -43,16 +45,27 @@ Press poll() {
   const touch_input::Reading now = sample();
   if (now.state != touch_input::State::Pressed) {
     held = 0;
+    if (stuck && ++quiet >= kSettle) stuck = false;
     if (!down || ++quiet < kSettle) return {Phase::None, last.at, last.raw};
     down = false;
     last.phase = Phase::Up;  // Where the last good reading was.
     return last;
   }
   quiet = 0;
+  if (stuck) return {Phase::None, last.at, last.raw};
+  if (down && millis() - downSince >= kStuckMs) {
+    Serial.println("[Touch] Pressed for a minute; ignoring it until it lets go.");
+    stuck = true;
+    down = false;
+    held = 0;
+    last.phase = Phase::Up;
+    return last;
+  }
   if (!down && ++held < kSettle) return {Phase::None, last.at, last.raw};
   last.raw = {float(now.x), float(now.y)};
   const TouchPair at = fit.toScreen(last.raw);
   last.at = {int16_t(constrain(at.x, 0.0f, 319.0f)), int16_t(constrain(at.y, 0.0f, 239.0f))};
+  if (!down) downSince = millis();
   last.phase = down ? Phase::Move : Phase::Down;
   down = true;
   return last;

@@ -5,7 +5,10 @@
 #include <mbedtls/pk.h>
 #include <mbedtls/sha256.h>
 #include "ota.h"
-#if defined(MINI_TV_USE_EXAMPLE_SETTINGS)
+#if defined(MINI_TV_UI_TEST)
+#include "test_portal.h"
+#define kOtaPublicKey TEST_PORTAL_UPDATE_KEY  // A throwaway key, never the real one.
+#elif defined(MINI_TV_USE_EXAMPLE_SETTINGS)
 #include "ota_public_key.example.h"
 #elif __has_include("ota_public_key.h")
 #include "ota_public_key.h"
@@ -38,7 +41,9 @@ bool getManifest(String& result) {
   WiFiClientSecure tls;
   HTTPClient http;
   if (!prepareHttp(http, tls, "/device/firmware/manifest.txt")) return false;
+  const uint32_t requested = millis();
   int code = http.GET(), size = http.getSize();
+  reportHttpAttempt("update check", code, requested, tls);
   if (code != 200 || size < 100 || size > 700) { http.end(); return false; }
   auto* stream = http.getStreamPtr();
   result.reserve(size);
@@ -63,7 +68,7 @@ bool verify(const String& message, const String& signature) {
   mbedtls_pk_free(&key);
   return ok;
 }
-void install(uint32_t version, uint32_t size, const String& hashText, const uint8_t* expected) {
+void install(uint32_t version, uint32_t size, const String& hashText, const uint8_t* expected, bool (*ready)()) {
   const esp_partition_t* partition = esp_ota_get_next_update_partition(nullptr);
   if (!partition || size > partition->size) return;
   WiFiClientSecure tls;
@@ -104,6 +109,7 @@ void install(uint32_t version, uint32_t size, const String& hashText, const uint
     return;
   }
   if (esp_ota_end(handle) != ESP_OK) return;
+  while (!ready()) vTaskDelay(pdMS_TO_TICKS(500));  // Someone is using the menus. They close by themselves.
   // Persist before activation so rollback cannot repeatedly install a bad release.
   if (state.putUInt("attempt", version) != sizeof(uint32_t)) return;
   if (esp_ota_set_boot_partition(partition) != ESP_OK) return;
@@ -121,6 +127,9 @@ void begin() {
 }
 void tick(bool frameDisplayed) {
   if (!pending) return;
+#ifdef MINI_TV_BROKEN_TEST
+  frameDisplayed = false;  // A deliberately bad update, which must undo itself.
+#endif
   if (frameDisplayed && millis() - bootTime >= 60000) {
     if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) {
       pending = false;
@@ -131,7 +140,11 @@ void tick(bool frameDisplayed) {
     esp_ota_mark_app_invalid_rollback_and_reboot();
   }
 }
-void check() {
+#ifdef MINI_TV_UI_TEST
+void pretendPending(bool on) { pending = on; bootTime = millis(); }
+#endif
+bool testing() { return pending; }
+void check(bool (*ready)()) {
 #ifndef MINI_TV_PANEL_ST7789
   return;
 #endif
@@ -157,6 +170,6 @@ void check() {
     Serial.println("[OTA] Rejected unsigned or altered release.");
     return;
   }
-  install(version, size, fields[5], digest);
+  install(version, size, fields[5], digest, ready);
 }
 }

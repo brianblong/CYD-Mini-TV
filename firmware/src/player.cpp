@@ -14,6 +14,7 @@
 namespace player {
 namespace {
 using namespace ui_logic;
+constexpr uint32_t kStack = 9216;  // Check "Least unused stack" in the log before lowering it.
 constexpr uint32_t kIdleLinkMs = 50000;  // The proxy closes unused connections after about a minute.
 enum class Ask : uint8_t { Inbox, Card, Lines, Paper, Previous };
 struct Request { Ask ask; uint8_t ticket; uint32_t id; };
@@ -28,7 +29,7 @@ Clock sharedClock = {};
 std::atomic<Mode> mode{Mode::Photos};
 std::atomic<uint32_t> unreadId{0};
 std::atomic<uint16_t> unreadCount{0};
-std::atomic<bool> displayed{false}, serverVerified{false}, connected{false}, sending{false};
+std::atomic<bool> displayed{false}, serverVerified{false}, connected{false}, sending{false}, blank{false};
 std::atomic<uint32_t> replyId{0};
 std::atomic<uint8_t> replyTo{0};
 uint8_t lastTicket = 0;  // Only the screen uses this.
@@ -172,7 +173,8 @@ void noteUnread() {
   unreadCount = min<uint32_t>(count, 9999);
   unreadId = newest;
 }
-bool fetchPhoto() {
+enum class Photo : uint8_t { New, Same, Failed };
+Photo fetchPhoto() {
   memory_report::Step step("photo connect");
   const int code = call("frame", "GET", String("/device/next?after=") + cursor());
   if (code == 200 || code == 204) noteUnread();
@@ -187,7 +189,16 @@ bool fetchPhoto() {
     serverVerified = true;
   } else if (code != 204 && !interrupted())
     Serial.printf("[Player] Frame unavailable or incomplete (HTTP %d); keeping current picture.\n", code);
-  return good;
+  return good ? Photo::New : code == 204 ? Photo::Same : Photo::Failed;
+}
+// After a menu or a swipe the glass has no photo on it. Any saved one beats static.
+void lendSaved() {
+  String id;
+  if (!ownsFrame || interrupted() || !saved::loadPhoto(id)) return;
+  Loan loan = {};
+  loan.id = 1;  // Not part of the order.
+  Serial.println("[Player] Offline photo lent.");
+  lend(loan);
 }
 void photoShown() {
   if (!lent.id) {  // 0 is the offline photo from startup. It isn't part of the order.
@@ -353,7 +364,7 @@ void heartbeat() {
 
 void worker(void*) {
   bool networkReported = false;
-  uint32_t lastBeat = millis() - 30000, lastOta = millis() - 600000, lastPhoto = millis() - 5000;
+  uint32_t lastBeat = millis() - 30000, lastOta = millis() - 540000, lastPhoto = millis() - 5000;
   uint32_t lastClock = 0, clockWait = 0, lastRead = millis() - 60000, lastSend = millis() - 60000;
   uint32_t lastCard = millis() - 60000, lastLook = 0;
   saved::begin();
@@ -386,12 +397,16 @@ void worker(void*) {
     const bool online = WiFi.status() == WL_CONNECTED && time(nullptr) >= 1735689600;
     Request request;
     if (xQueuePeek(requests, &request, 0) == pdTRUE && (ownsFrame || request.ask == Ask::Inbox)) {
-      if (xQueueReceive(requests, &request, 0) == pdTRUE) answer(request, online);
+      if (xQueueReceive(requests, &request, 0) != pdTRUE) continue;
+      // The screen may have replaced the request since the check above.
+      if (ownsFrame || request.ask == Ask::Inbox) answer(request, online);
+      else xQueueSend(requests, &request, 0);
       continue;
     }
     if (kept && (!keepLink() || !online || millis() - lastUsed > kIdleLinkMs)) hangUp();
     if (!online) {
       if (outgoingWaiting && millis() - lastSend >= 30000) { lastSend = millis(); tell(News::Waiting); }
+      if (blank && mode == Mode::Photos) lendSaved();
       continue;
     }
     if (!networkReported) {
@@ -405,7 +420,7 @@ void worker(void*) {
                     heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
       networkReported = true;
     }
-    if (millis() - lastBeat >= 30000) { lastBeat = millis(); heartbeat(); continue; }
+    if (millis() - lastBeat >= 30000) { heartbeat(); lastBeat = millis(); continue; }
     if (outgoingWaiting && millis() - lastSend >= 30000) {
       outgoingWaiting = !sendOutgoing(outgoing);
       lastSend = millis();
@@ -417,6 +432,13 @@ void worker(void*) {
       continue;
     }
     if (mode == Mode::Menu || mode == Mode::Messages) continue;
+    // Before the clock and photos, which could otherwise always be due and never let it run.
+    if (millis() - lastOta >= 600000) {
+      hangUp();
+      ota::check([] { return mode == Mode::Photos || mode == Mode::Clock; });
+      lastOta = millis();
+      continue;
+    }
     if (millis() - lastClock >= clockWait) { clockWait = fetchClock(); lastClock = millis(); continue; }
     if (mode == Mode::Clock) {  // Photos bring the unread count. Without them, look once a minute.
       if (millis() - lastLook >= 60000) { lastLook = millis(); fetchInbox(0); }
@@ -429,20 +451,23 @@ void worker(void*) {
       continue;
     }
     if (ownsFrame && millis() - lastPhoto >= 5000) {
+      Photo result = fetchPhoto();
+      if (result == Photo::Same && blank) {  // The only photo. Ask for it again as if it were new.
+        historyCount = 0;
+        goingBack = false;
+        result = fetchPhoto();
+      }
       lastPhoto = millis();
-      if (fetchPhoto()) {
+      if (result == Photo::New) {
         {
           memory_report::Step step("offline save");
           saved::savePhoto(offeredId);
         }
         if (!interrupted()) lend(Loan{});
-      } else vTaskDelay(pdMS_TO_TICKS(1000));  // Includes empty/single-picture catalogues.
-      continue;
-    }
-    if (millis() - lastOta >= 600000) {
-      lastOta = millis();
-      hangUp();
-      ota::check();
+      } else {
+        if (blank) lendSaved();
+        vTaskDelay(pdMS_TO_TICKS(1000));  // Includes empty/single-picture catalogues.
+      }
     }
   }
 }
@@ -471,7 +496,7 @@ void begin() {
   requests = xQueueCreate(1, sizeof(Request));
   newsQueue = xQueueCreate(6, sizeof(Item));
   if (!readyQueue || !freeQueue || !requests || !newsQueue ||
-      xTaskCreatePinnedToCore(worker, "tv-network", 12288, nullptr, 1, nullptr, 0) != pdPASS)
+      xTaskCreatePinnedToCore(worker, "tv-network", kStack, nullptr, 1, nullptr, 0) != pdPASS)
     Serial.println("[Player] Could not start network worker.");
 }
 
@@ -480,6 +505,7 @@ void setMode(Mode wanted) { mode = wanted; }
 bool take(Loan& loan) { return readyQueue && xQueueReceive(readyQueue, &loan, 0) == pdTRUE; }
 void giveBack(bool shown) {
   if (shown) displayed = true;
+  if (shown) blank = false;
   giveBack(Return{shown, Use::Nothing, 0, 0});
 }
 void keepDrawing(size_t length) { giveBack(Return{false, Use::Keep, 0, uint16_t(length)}); }
@@ -491,6 +517,7 @@ uint8_t askInbox(uint32_t before) { return ask(Ask::Inbox, before); }
 uint8_t askCard(uint32_t id) { return ask(Ask::Card, id); }
 uint8_t askLines(uint32_t id) { return ask(Ask::Lines, id); }
 uint8_t askPaper() { return ask(Ask::Paper, 0); }
+void needPicture() { blank = true; }
 void previousPhoto() { ask(Ask::Previous, 0); }
 void opened(uint32_t id) {
   if (unreadId == id) { unreadId = 0; if (unreadCount) --unreadCount; }

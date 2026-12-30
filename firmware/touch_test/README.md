@@ -1,15 +1,13 @@
 # Touch test for the Home TV
 
-Step 1 of [the touch update](../../docs/messaging/PLAN.md). Two programs, because neither
-proves everything alone.
+Step 1 of [the touch update](../../docs/messaging/PLAN.md), and the measurements that followed.
+The one-hour photo check is gone, because the normal firmware now reads touch itself.
 
 | PlatformIO environment | What it is | What it proves | What it doesn't |
 | --- | --- | --- | --- |
 | `cyd_st7789_touch_test` | Stand-alone test. No Wi-Fi or settings | The touch chip answers, presses land within 10 pixels, five brightness steps work, GPIO26 beeps if a speaker is fitted | Anything about photos |
-| `cyd_st7789_touch_soak` | The normal player, also reading touch 50 times a second. Needs the real settings | Photos keep loading for an hour while touch is read | Accuracy, brightness or sound |
 
-Neither program changes the partition map. The first saves nothing on the TV. The second
-saves an offline photo now and then, as the normal player does. Never release either one.
+It doesn't change the partition map and saves nothing on the TV. Never release it.
 
 ## Before flashing: full backup
 
@@ -37,7 +35,7 @@ in the private copy, ending in `home-tv-before-touch.bin`.
 
 Don't go on without that message. Never use **Erase Flash**.
 
-## Test 1: touch, brightness and beep
+## Touch, brightness and beep
 
 Upload `cyd_st7789_touch_test`, then open the monitor at 115200 baud.
 
@@ -51,22 +49,6 @@ Upload `cyd_st7789_touch_test`, then open the monitor at 115200 baud.
 
 The BOOT button on the back changes brightness and beeps, even if touch doesn't work.
 Don't hold it while plugging in the TV.
-
-## Test 2: photos for an hour
-
-Copy the real `secrets.h` and `ota_public_key.h` from the private copy into `include/`. Git
-ignores both. The Wi-Fi name must be a 2.4 GHz network; the TV can't see 5 GHz ones. This
-build always uses the home Wi-Fi and the `tv-local` account, so it needs
-`TV_LOCAL_SERVER_PASSWORD` in `secrets.h`. Upload `cyd_st7789_touch_soak`. Delete both copied
-files when the test is over.
-
-Press the screen now and then. Each press shows a line until the next photo, such as
-`61 min  214 photos  gap 24s  press 9  21K`. "Gap" is the longest wait between photos, and
-the last number is the least memory left. After an hour it passes if:
-
-- it says 60 minutes or more (a lower number means the TV restarted)
-- the photo count is still rising and the longest gap is under a minute
-- the press count went up when you pressed
 
 ## Put the normal firmware back
 
@@ -162,6 +144,24 @@ as low as before. Normal builds therefore keep the limit of 32.
 - The likely reason for the broken downloads is that bursts fill the 6 buffers and photo data
   is dropped. That is a guess; the log only shows that the data stopped or the connection closed.
 - Having no failed connections proves little. Those 13 came in one 50-second spell in 66 minutes.
+
+### What the bursts are, and the fix, 2026-12-30
+
+A 20-minute run that counted incoming data on the Home TV found that nearly everything delivered in
+the largest bursts was meant for every device or a group: mostly device discovery (mDNS, SSDP),
+address lookups (ARP) and IPv6. Each takes a full 2,308-byte buffer, however small it is.
+[`wifi_filter.cpp`](../src/wifi_filter.cpp) now drops these as they arrive. The same run with it:
+
+| 20 minutes, Home TV | Before | With the filter |
+| --- | --- | --- |
+| Lowest total memory | 380 bytes | 7,888 bytes |
+| Minutes below 4 KB | 20 of 20 | 0 of 20 |
+| Wi-Fi buffers refused | 1,134 of 9,489 | 1 of 8,267 |
+| Photos shown | 68 | 66 |
+| Photos that broke off, failed connections, restarts | 0 | 0 |
+
+The refused buffers were never looked at, so what was in them is a guess. The filter hasn't been
+tried on the Away TV's network.
 
 ## Notes
 

@@ -1,7 +1,9 @@
 #include <Arduino.h>
+#include <esp_task_wdt.h>
 #include <time.h>
 #include "art.h"
 #include "frame.h"
+#include "ota.h"
 #include "player.h"
 #include "settings.h"
 #include "sound.h"
@@ -29,6 +31,7 @@ TFT_eSPI* tft = nullptr;
 Screen screen = Screen::Start;
 uint32_t lastTouch = 0, lastPhoto = 0, screenSince = 0;
 Point pressedAt = {};
+uint32_t pressedSince = 0;
 bool pressIgnored = false;  // The rest of a press that already did something.
 
 // The loan in hand, if any, and the answer being waited for.
@@ -58,7 +61,7 @@ PenLines<frame::Memory> pen(memory, 0);
 Panel panel = Panel::None;
 uint8_t color = 1, width = 5, stampChosen = 0xFF, sendTo = 0;
 bool penDown = false, drawFull = false, afterReply = false;
-uint32_t clearAsked = 0;
+uint32_t clearAsked = 0, fullSince = 0;
 Point penAt = {};
 Replies replies = {};
 enum class Outcome : uint8_t { Sending, Sent, Waiting, Refused, NotSaved } outcome = Outcome::Sending;
@@ -67,6 +70,7 @@ uint8_t light = 4;
 bool soundOn = true;
 int shownMinute = -1;
 uint32_t envelopeFor = 0, chimed = 0;
+bool photoOnGlass = false;
 
 // Calibration.
 TouchPair rawCorners[4];
@@ -112,10 +116,17 @@ void show(Screen next) {
 }
 void go(Screen next) { show(next); paintHere(); }
 
+// The next photo appears as soon as it is ready.
+void staticOnScreen() {
+  lastPhoto = 0;
+  envelopeFor = 0;
+  photoOnGlass = false;
+  player::needPicture();
+}
 void toPhotos() {
   player::setMode(Mode::Photos);
   show(Screen::Photos);
-  lastPhoto = 0;  // The next photo appears as soon as it is ready.
+  staticOnScreen();
   art::snow(*tft, "CH 03");
 }
 void toClock() {
@@ -132,6 +143,7 @@ void toHome() {
 // --- Messages ---
 void openPage(int wanted) {
   page = constrain(wanted, 0, kPages - 1);
+  openFirst = false;
   player::setMode(Mode::Messages);
   show(Screen::Inbox);
   inbox = {};
@@ -191,7 +203,9 @@ void paintCanvas(TFT_eSPI& d) {
       const Point to = pen.point(r, i);
       drawPoint(d, r, from, to);
       from = to;
+      if (i % 32 == 0) esp_task_wdt_reset();
     }
+    esp_task_wdt_reset();
   }
 }
 constexpr int kToolWidth[] = {48, 48, 56, 56, 54, 58};
@@ -455,7 +469,7 @@ void tapCard(Point at) {
     }
     case 2:
       if (openRow + 1 < inbox.count) openCard(openRow + 1);
-      else { openFirst = true; olderPage(); }
+      else { olderPage(); openFirst = true; }
       break;
     case 3:
       sendTo = loan.sender;
@@ -523,9 +537,14 @@ void tapPanel(Point at) {
   panel = Panel::None;
   paintHere();
 }
+void sayFull() {
+  tft->fillRect(0, kFootTop, 320, 50, art::kInk);
+  art::text(*tft, "The paper is full. Send, undo or clear.", 160, 213, Face::Text, art::kCream);
+  fullSince = millis();
+}
 void penStart(Point at) {
   drawFull = stampChosen != 0xFF ? !pen.stamp(stampChosen, at) : !pen.begin(color, width, at);
-  if (drawFull) return;
+  if (drawFull) { sayFull(); return; }
   penDown = stampChosen == 0xFF;
   penAt = at;
   const Record r{stampChosen != 0xFF, color, stampChosen != 0xFF ? stampChosen : width, 1, 0};
@@ -536,7 +555,7 @@ void penStart(Point at) {
 void penMove(Point at) {
   // Points a few pixels apart keep the drawing small. The portal smooths them.
   if (!penDown || at.y >= kCanvas || (abs(at.x - penAt.x) < 3 && abs(at.y - penAt.y) < 3)) return;
-  if (!pen.extend(at)) { penDown = false; drawFull = true; return; }
+  if (!pen.extend(at)) { penDown = false; drawFull = true; sayFull(); return; }
   tft->setViewport(0, 0, 320, kCanvas);
   art::line(*tft, penAt, at, width, art::inks[color]);
   tft->resetViewport();
@@ -558,11 +577,11 @@ void swipePhotos(Gesture gesture) {
     case Gesture::Right:
       player::previousPhoto();
       art::snow(*tft, "CH 03");
-      lastPhoto = 0;
+      staticOnScreen();
       break;
     case Gesture::Left:
       art::snow(*tft, "CH 03");
-      lastPhoto = 0;
+      staticOnScreen();
       break;
     case Gesture::Up:
     case Gesture::Down: toClock(); break;
@@ -605,11 +624,15 @@ void calibrate(const touch::Press& press) {
 bool onPhotos() { return screen == Screen::Photos || screen == Screen::Start; }
 void onPress(const touch::Press& press) {
   if (press.phase == touch::Phase::None) return;
+  // New firmware must show a photo soon after an update or it is undone for good. Nothing may
+  // get in the way of that, not even a person.
+  if (ota::testing()) return;
   lastTouch = millis();
   if (screen == Screen::Calibrate) { calibrate(press); return; }
   if (press.phase == touch::Phase::Down) {
     pressIgnored = false;
     pressedAt = press.at;
+    pressedSince = millis();
     if (onPhotos() && !touch::calibrated()) { startCalibration(""); return; }
     if (screen == Screen::Draw && holding && panel == Panel::None && press.at.y < kCanvas) {
       pressIgnored = true;
@@ -620,14 +643,8 @@ void onPress(const touch::Press& press) {
   if (press.phase == touch::Phase::Move) {
     if (penDown) penMove(press.at);
     // Works even when the calibration is badly off, because it doesn't matter where you press.
-    static uint32_t heldSince = 0;
-    static Point heldAt = {};
-    if (heldAt.x != pressedAt.x || heldAt.y != pressedAt.y || millis() - heldSince > kHoldMs * 2) {
-      heldAt = pressedAt;
-      heldSince = millis();
-    }
     if (onPhotos() && !pressIgnored && gesture(pressedAt, press.at) == Gesture::Tap &&
-        millis() - heldSince >= kHoldMs) startCalibration("");
+        millis() - pressedSince >= kHoldMs) startCalibration("");
     return;
   }
   penDown = false;
@@ -668,6 +685,7 @@ void showPhoto() {
   lastPhoto = millis();
   if (!lastPhoto) lastPhoto = 1;
   release(true);
+  photoOnGlass = true;
   showEnvelope();
 }
 void updateLoans() {
@@ -753,6 +771,8 @@ void updateNews() {
   }
 }
 void updateClock() {
+  uint32_t waitingId;
+  if (onPhotos() && photoOnGlass && player::unread(waitingId) > envelopeFor) showEnvelope();
   if (screen != Screen::Clock && screen != Screen::Home) return;
   const int minute = timeKnown() ? now().minute : -1;
   uint32_t newest;
@@ -771,6 +791,10 @@ void updateChime() {
   if (soundOn) sound::chime();
 }
 void updateIdle() {
+  if (fullSince && millis() - fullSince >= 2000) {
+    fullSince = 0;
+    if (screen == Screen::Draw && holding && !penDown) paintTools(*tft);
+  }
   if (screen == Screen::Photos || screen == Screen::Clock || screen == Screen::Start) return;
   if (millis() - lastTouch >= kIdleMs && !replaying) { toPhotos(); return; }
   if (screen == Screen::Card && buttonsShown && holding && millis() - buttonsSince >= kButtonsMs) {
@@ -803,6 +827,18 @@ void paint(TFT_eSPI& d) {
   }
 }
 TFT_eSPI& display() { return *tft; }
+#ifdef MINI_TV_UI_TEST
+// The slowest drawing possible: the widest pen in long jumps across the page.
+void fillPaper(int points) {
+  if (screen != Screen::Draw || !holding) return;
+  pen.clear();
+  pen.begin(1, 22, {10, 10});
+  while (--points > 0 && pen.extend({int16_t(10 + esp_random() % 300), int16_t(10 + esp_random() % 170)})) {}
+  const uint32_t started = millis();
+  paintHere();
+  Serial.printf("[Test] %u bytes repainted in %lu ms\n", pen.length(), millis() - started);
+}
+#endif
 void begin(TFT_eSPI& display) {
   tft = &display;
   settings::begin();

@@ -39,14 +39,22 @@ void button(TFT_eSPI& d, const Box& box, const char* label, bool strong, bool da
   text(d, label, box.x + box.w / 2, box.y + box.h / 2 - 1, Face::Text, strong ? kPale : dark ? kCream : kInk);
 }
 void line(TFT_eSPI& d, Point a, Point b, int width, uint16_t color) {
-  const int dx = b.x - a.x, dy = b.y - a.y, radius = width / 2, longest = max(abs(dx), abs(dy));
+  const int dx = b.x - a.x, dy = b.y - a.y, radius = width / 2;
   if (width <= 1) { d.drawLine(a.x, a.y, b.x, b.y, color); return; }
-  const int stride = max(1, radius / 3), steps = longest / stride + 1;
-  for (int i = 0; i <= steps; ++i) {
-    const int x = a.x + dx * i / steps, y = a.y + dy * i / steps;
-    if (width <= 3) d.fillRect(x - radius, y - radius, width, width, color);
-    else d.fillCircle(x, y, radius, color);
+  if (width <= 3) {
+    const int steps = max(1, max(abs(dx), abs(dy)));
+    for (int i = 0; i <= steps; ++i) d.fillRect(a.x + dx * i / steps - radius, a.y + dy * i / steps - radius, width, width, color);
+    return;
   }
+  // Round ends joined by a band. Much faster than a row of circles.
+  d.fillCircle(a.x, a.y, radius, color);
+  if (!dx && !dy) return;
+  d.fillCircle(b.x, b.y, radius, color);
+  const float length = sqrtf(dx * dx + dy * dy), sideX = -dy * radius / length, sideY = dx * radius / length;
+  const int ax1 = lroundf(a.x + sideX), ay1 = lroundf(a.y + sideY), ax2 = lroundf(a.x - sideX), ay2 = lroundf(a.y - sideY);
+  const int bx1 = lroundf(b.x + sideX), by1 = lroundf(b.y + sideY), bx2 = lroundf(b.x - sideX), by2 = lroundf(b.y - sideY);
+  d.fillTriangle(ax1, ay1, ax2, ay2, bx1, by1, color);
+  d.fillTriangle(ax2, ay2, bx1, by1, bx2, by2, color);
 }
 
 // Stamps use a 34-unit grid, drawn size pixels wide around x, y.

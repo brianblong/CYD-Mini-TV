@@ -1,7 +1,9 @@
 #ifdef MINI_TV_UI_TEST
 #include <Arduino.h>
 #include <TFT_eSPI.h>
+#include <WiFi.h>
 #include <esp_task_wdt.h>
+#include "ota.h"
 #include "ui.h"
 #include "ui_test.h"
 
@@ -41,10 +43,13 @@ void screenshot() {
 }
 void run() {
   int x, y;
+  if (sscanf(line, "fill %d", &x) == 1) { ui::fillPaper(x); return; }
   if (sscanf(line + 1, "%d %d", &x, &y) == 2 && (line[0] == 'd' || line[0] == 'm'))
     scripted = {touch_input::State::Pressed, uint16_t(x), uint16_t(y), 1000};
   else if (!strcmp(line, "u")) scripted.state = touch_input::State::Idle;
   else if (!strcmp(line, "shot")) screenshot();
+  else if (!strcmp(line, "pending")) ota::pretendPending(true);  // As if just updated.
+  else if (!strcmp(line, "offline")) WiFi.disconnect();
 }
 }  // namespace
 bool reading(touch_input::Reading& out) { out = scripted; return true; }

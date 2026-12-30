@@ -198,6 +198,9 @@ void drawColorTest() {
 }
 }  // namespace
 
+// The usual 8 KB is mostly unused, and secure connections need the memory.
+SET_LOOP_TASK_STACK_SIZE(6144);
+
 void setup() {
   Serial.begin(115200);
   delay(600);  // Bounded startup delay; no dependency on an open monitor.

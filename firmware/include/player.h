@@ -34,11 +34,12 @@ uint8_t askCard(uint32_t id);
 uint8_t askLines(uint32_t id);
 uint8_t askPaper();
 void previousPhoto();
+void needPicture();  // The glass shows no photo, so an old one will do.
 void opened(uint32_t id);  // The person saw this message.
 bool sendReply(uint32_t reply, uint8_t to);  // False while another message is waiting.
 bool sendBusy();
 
-enum class News : uint8_t { Inbox, Failed, Gone, Sent, Waiting, Refused, NotSaved };
+enum class News : uint8_t { Inbox, Failed, Sent, Waiting, Refused, NotSaved };
 struct Item { News news; uint8_t ticket; };
 bool hear(Item& item);
 
