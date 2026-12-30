@@ -109,7 +109,7 @@ void install(uint32_t version, uint32_t size, const String& hashText, const uint
     return;
   }
   if (esp_ota_end(handle) != ESP_OK) return;
-  while (!ready()) vTaskDelay(pdMS_TO_TICKS(500));  // Someone is using the menus. They close by themselves.
+  while (!ready()) vTaskDelay(pdMS_TO_TICKS(500));  // Someone may be using the menus.
   // Persist before activation so rollback cannot repeatedly install a bad release.
   if (state.putUInt("attempt", version) != sizeof(uint32_t)) return;
   if (esp_ota_set_boot_partition(partition) != ESP_OK) return;

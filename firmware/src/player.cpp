@@ -34,6 +34,8 @@ std::atomic<uint32_t> replyId{0};
 std::atomic<uint8_t> replyTo{0};
 uint8_t lastTicket = 0;  // Only the screen uses this.
 
+std::atomic<bool> closing{false};
+
 // Only the worker uses the rest.
 struct Link { WiFiClientSecure tls; HTTPClient http; };
 Link* kept = nullptr;
@@ -362,10 +364,50 @@ void heartbeat() {
   Serial.printf("[Server] Check-in HTTP %d.\n", code);
 }
 
+// Work the screen left behind: the picture memory, and quick replies to save.
+saved::Outgoing outgoing;
+bool outgoingWaiting = false;
+uint32_t lastSend = 0;
+void collect() {
+  Return back;
+  if (!ownsFrame && xQueueReceive(freeQueue, &back, 0) == pdTRUE) {
+    returned(back);
+    if (back.use == Use::Send) {
+      outgoingWaiting = saved::waiting(outgoing);
+      lastSend = millis() - 60000;
+    }
+  }
+  if (replyId) {
+    const uint32_t reply = replyId;
+    outgoingWaiting = saved::saveOutgoing(replyTo, reply, 0) && saved::waiting(outgoing);
+    lastSend = millis() - 60000;
+    if (!outgoingWaiting) { sending = false; tell(News::NotSaved); }
+    replyId = 0;
+  }
+}
+
+// Menus put updates off, but not forever: a faulty touch chip could keep opening them.
+#ifdef MINI_TV_UI_TEST
+constexpr uint32_t kOverdueMs = 720000;  // 3 minutes after startup.
+#else
+constexpr uint32_t kOverdueMs = 24 * 3600000UL;
+#endif
+uint32_t lastOta = 0;
+bool overdue() { return millis() - lastOta >= kOverdueMs; }
+// An update is downloaded and wants to restart. Nothing may be left unsaved.
+bool readyToRestart() {
+  collect();
+  if (overdue()) closing = true;  // The screen puts an open drawing away and goes back to photos.
+  if (mode != Mode::Photos && mode != Mode::Clock) return false;
+  return !replyId && (ownsFrame || lent.kind != Kind::Paper);
+}
+
 void worker(void*) {
   bool networkReported = false;
-  uint32_t lastBeat = millis() - 30000, lastOta = millis() - 540000, lastPhoto = millis() - 5000;
-  uint32_t lastClock = 0, clockWait = 0, lastRead = millis() - 60000, lastSend = millis() - 60000;
+  uint32_t lastBeat = millis() - 30000, lastPhoto = millis() - 5000;
+  uint32_t lastClock = 0, clockWait = 0, lastRead = millis() - 60000;
+  lastOta = millis() - 540000;
+  lastSend = millis() - 60000;
   uint32_t lastCard = millis() - 60000, lastLook = 0;
   saved::begin();
   String cachedId;
@@ -374,26 +416,11 @@ void worker(void*) {
     loan.id = 1;  // Not part of the order; ask for the first picture on startup.
     lend(loan);
   }
-  saved::Outgoing outgoing;
-  bool outgoingWaiting = saved::waiting(outgoing);
+  outgoingWaiting = saved::waiting(outgoing);
   sending = outgoingWaiting;
   memory_report::step("idle");
   for (;; vTaskDelay(pdMS_TO_TICKS(mode == Mode::Photos ? 100 : 20))) {
-    Return back;
-    if (!ownsFrame && xQueueReceive(freeQueue, &back, 0) == pdTRUE) {
-      returned(back);
-      if (back.use == Use::Send) {
-        outgoingWaiting = saved::waiting(outgoing);
-        lastSend = millis() - 60000;
-      }
-    }
-    if (replyId) {
-      const uint32_t reply = replyId;
-      outgoingWaiting = saved::saveOutgoing(replyTo, reply, 0) && saved::waiting(outgoing);
-      lastSend = millis() - 60000;
-      if (!outgoingWaiting) { sending = false; tell(News::NotSaved); }
-      replyId = 0;
-    }
+    collect();
     const bool online = WiFi.status() == WL_CONNECTED && time(nullptr) >= 1735689600;
     Request request;
     if (xQueuePeek(requests, &request, 0) == pdTRUE && (ownsFrame || request.ask == Ask::Inbox)) {
@@ -431,11 +458,12 @@ void worker(void*) {
       if (!sendRead(read)) lastRead = millis();
       continue;
     }
-    if (mode == Mode::Menu || mode == Mode::Messages) continue;
+    if ((mode == Mode::Menu || mode == Mode::Messages) && !overdue()) continue;
     // Before the clock and photos, which could otherwise always be due and never let it run.
     if (millis() - lastOta >= 600000) {
       hangUp();
-      ota::check([] { return mode == Mode::Photos || mode == Mode::Clock; });
+      ota::check(readyToRestart);
+      closing = false;
       lastOta = millis();
       continue;
     }
@@ -544,4 +572,5 @@ void clock(Clock& out) {
 }
 uint16_t unread(uint32_t& newest) { newest = unreadId; return unreadCount; }
 bool quiet() { return !connected; }
+bool closeMenus() { return closing; }
 }  // namespace player

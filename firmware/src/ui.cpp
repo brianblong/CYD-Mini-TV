@@ -797,6 +797,7 @@ void updateIdle() {
     if (screen == Screen::Draw && holding && !penDown) paintTools(*tft);
   }
   if (screen == Screen::Photos || screen == Screen::Clock || screen == Screen::Start) return;
+  if (player::closeMenus()) { toPhotos(); return; }
   if (millis() - lastTouch >= kIdleMs && !replaying) { toPhotos(); return; }
   if (screen == Screen::Card && buttonsShown && holding && millis() - buttonsSince >= kButtonsMs) {
     buttonsShown = false;
