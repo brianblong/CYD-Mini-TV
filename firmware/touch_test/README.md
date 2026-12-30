@@ -186,7 +186,24 @@ copy of the website (`tools/ui_portal.py`) with sample pictures. All passed:
 The updates used a throwaway key, the test website and the new firmware as the updater. They don't
 prove an update from 1.0.2, with the real key, or from the live website.
 
-Not tested: real fingers on the new screens, the setup crosses, how drawing feels, sound, colors
+The normal build then ran for an hour on the live website:
+
+| 60 minutes, Home TV | Result |
+| --- | --- |
+| Lowest total memory | 9,004 bytes, and never below 8 KB in any minute |
+| Photos shown, broken off | 178, 0 |
+| Longest photo gap | 40 seconds |
+| Check-ins, update checks | 91 and 6, all answered |
+| Restarts | 0 |
+| **Failed connections** | **1**, out of memory (SSL error -32512). The next photo came 13 seconds later |
+
+The failed connection began a second after another closed. About 69 KB was free, but no piece was
+larger than 32 KB. The likely cause is leftovers of the previous connection, which is partly a guess.
+
+No touches appeared for 59 minutes. Then someone appears to have done the setup crosses, which
+agreed within 2.9 pixels, and opened a few screens. That isn't a measure of accuracy elsewhere.
+
+Not tested: a planned check with real fingers, the setup crosses, how drawing feels, sound, colors
 on the panel, the live website's new routes, and the Away TV or its network.
 
 ## Notes

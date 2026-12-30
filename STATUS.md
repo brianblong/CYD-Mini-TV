@@ -34,7 +34,6 @@ private signing material, deployment addresses, and machine-specific settings.
 
 - Flask serves the browser portal and private device API. Tailscale Funnel terminates public HTTPS; NGINX verifies Basic Auth, overwrites
   the trusted device-identity header, and proxies to Flask.
-- Uploaded images are converted to exact 320 x 240 RGB565 frames.
 - Photos, status and releases are mounted from outside the source tree. Keep port 8000 private.
 - Portraits get Chantilly lace on the sides, now black on charcoal. Live since
   2026-12-25 (image `mini-tv-portal:chantilly-black-1`), and approved by Brian.
@@ -54,7 +53,7 @@ private signing material, deployment addresses, and machine-specific settings.
   380 to 7,888 bytes in 20-minute runs ([results](firmware/touch_test/README.md#results)).
 - Steps 3 to 5 (TV screens, messages and drawing) are built and tested on the Home TV with
   scripted presses and a test website ([results](firmware/touch_test/README.md#the-screens-2026-12-30)).
-- Waiting for Brian: about 10 minutes of real pressing (setup crosses, feel, colors), access to the
+- Waiting for Brian: about 10 minutes of real pressing (feel, colors), access to the
   live server, and the update signing key. The version stays `1.0.2` until then: not a release.
 - The next release must be numbered above 10004, because the Home TV has tried test update 10004.
 - The Home TV is on USB at the Proxmox node, running the new firmware. Keep its
@@ -63,7 +62,7 @@ private signing material, deployment addresses, and machine-specific settings.
 
 ## Next five steps for the move
 
-See [docs/HANDOFF.md](docs/HANDOFF.md) for the source and private-data inventory.
+Source and private-data inventory: [docs/HANDOFF.md](docs/HANDOFF.md).
 
 1. **Verify the lace frames.** Check that both TVs receive them.
 2. **Preserve the private installation separately.** Back up the private tree,
