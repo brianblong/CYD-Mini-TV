@@ -14,7 +14,7 @@
 namespace player {
 namespace {
 using namespace ui_logic;
-constexpr uint32_t kStack = 9216;  // Check "Least unused stack" in the log before lowering it.
+constexpr uint32_t kStack = 10240;  // Check "Least unused stack" in the log before lowering it.
 constexpr uint32_t kIdleLinkMs = 50000;  // The proxy closes unused connections after about a minute.
 enum class Ask : uint8_t { Inbox, Card, Lines, Paper, Previous };
 struct Request { Ask ask; uint8_t ticket; uint32_t id; };
