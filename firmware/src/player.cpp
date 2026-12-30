@@ -399,6 +399,8 @@ bool readyToRestart() {
   collect();
   if (overdue()) closing = true;  // The screen puts an open drawing away and goes back to photos.
   if (mode != Mode::Photos && mode != Mode::Clock) return false;
+  Loan unclaimed;  // Lent after the person moved on. It is already in flash.
+  if (!ownsFrame && take(unclaimed)) ownsFrame = true;
   return !replyId && (ownsFrame || lent.kind != Kind::Paper);
 }
 
@@ -423,7 +425,8 @@ void worker(void*) {
     collect();
     const bool online = WiFi.status() == WL_CONNECTED && time(nullptr) >= 1735689600;
     Request request;
-    if (xQueuePeek(requests, &request, 0) == pdTRUE && (ownsFrame || request.ask == Ask::Inbox)) {
+    // An overdue update check goes first, or endless requests could keep it from ever running.
+    if (!(online && overdue()) && xQueuePeek(requests, &request, 0) == pdTRUE && (ownsFrame || request.ask == Ask::Inbox)) {
       if (xQueueReceive(requests, &request, 0) != pdTRUE) continue;
       // The screen may have replaced the request since the check above.
       if (ownsFrame || request.ask == Ask::Inbox) answer(request, online);

@@ -113,7 +113,8 @@ void install(uint32_t version, uint32_t size, const String& hashText, const uint
   // Persist before activation so rollback cannot repeatedly install a bad release.
   if (state.putUInt("attempt", version) != sizeof(uint32_t)) return;
   if (esp_ota_set_boot_partition(partition) != ESP_OK) return;
-  Serial.println("[OTA] Verified update ready; restarting for self-test.");
+  Serial.printf("[OTA] Verified update ready; restarting for self-test. Unused stack: %u bytes.\n",
+                uxTaskGetStackHighWaterMark(nullptr));
   delay(250);
   ESP.restart();
 }
