@@ -160,6 +160,9 @@ address lookups (ARP) and IPv6. Each takes a full 2,308-byte buffer, however sma
 | Photos shown | 68 | 66 |
 | Photos that broke off, failed connections, restarts | 0 | 0 |
 
+It just misses the review's targets of 8 KB and no refusals. After this run the filter also began
+dropping group messages that a router sends to each device by name.
+
 The refused buffers were never looked at, so what was in them is a guess. The filter hasn't been
 tried on the Away TV's network.
 

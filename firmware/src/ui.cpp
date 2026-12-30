@@ -597,7 +597,7 @@ void startCalibration(const char* note) {
   go(Screen::Calibrate);
 }
 void calibrate(const touch::Press& press) {
-  if (press.phase == touch::Phase::Up) { samples = 0; sumX = sumY = 0; pressIgnored = false; return; }
+  if (press.phase == touch::Phase::Up || press.phase == touch::Phase::Cancel) { samples = 0; sumX = sumY = 0; pressIgnored = false; return; }
   if (pressIgnored || press.phase == touch::Phase::None) return;
   // The first readings are skipped because they wander while the pressure builds up.
   if (++samples <= 8) return;
@@ -648,6 +648,7 @@ void onPress(const touch::Press& press) {
     return;
   }
   penDown = false;
+  if (press.phase == touch::Phase::Cancel) { pressIgnored = false; return; }
   if (pressIgnored) { pressIgnored = false; return; }
   const Gesture made = gesture(pressedAt, press.at);
   if (onPhotos()) { swipePhotos(made); return; }

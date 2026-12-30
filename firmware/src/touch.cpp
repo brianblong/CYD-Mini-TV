@@ -58,7 +58,7 @@ Press poll() {
     stuck = true;
     down = false;
     held = 0;
-    last.phase = Phase::Up;
+    last.phase = Phase::Cancel;
     return last;
   }
   if (!down && ++held < kSettle) return {Phase::None, last.at, last.raw};

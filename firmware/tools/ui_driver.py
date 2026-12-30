@@ -3,6 +3,7 @@
     python3 ui_driver.py /dev/ttyUSB0 folder < steps.txt
 
 Steps, one per line: restart | tap x y | swipe x y x y | draw x y x y ... | sleep seconds |
+hold x y seconds |
 wait seconds words to look for in new log lines | shot name |
 pending (act as if just updated) | offline (drop Wi-Fi for a few seconds) |
 fill points (a page of the slowest drawing)
@@ -120,6 +121,10 @@ for step in sys.stdin:
         fcntl.ioctl(fd, termios.TIOCMBIC, RTS)
     elif word in ("pending", "offline"):
         send(word)
+    elif word == "hold":
+        send(f"d {rest[0]} {rest[1]}")
+        listen(float(rest[2]))
+        send("u")
     elif word == "fill":
         send(step.strip())
     elif word == "sleep":
