@@ -16,6 +16,7 @@ namespace {
 using namespace ui_logic;
 constexpr uint32_t kStack = 10240;  // Check "Least unused stack" in the log before lowering it.
 constexpr uint32_t kIdleLinkMs = 50000;  // The proxy closes unused connections after about a minute.
+constexpr size_t kLinkPiece = 17000;  // The TLS library's buffers are 16 KB and a little more.
 enum class Ask : uint8_t { Inbox, Card, Lines, Paper, Previous };
 struct Request { Ask ask; uint8_t ticket; uint32_t id; };
 enum class Use : uint8_t { Nothing, Keep, Send };
@@ -62,13 +63,33 @@ void hangUp() {
 }
 bool keepLink() { return mode == Mode::Messages; }
 
+// A secure connection needs two large pieces of memory at once. The last one's leftovers can be in
+// the way for a moment, so give them time to clear instead of failing.
+bool roomForLink() {
+  void* in = heap_caps_malloc(kLinkPiece, MALLOC_CAP_8BIT);
+  void* out = in ? heap_caps_malloc(kLinkPiece, MALLOC_CAP_8BIT) : nullptr;
+  heap_caps_free(out);
+  heap_caps_free(in);
+  return out != nullptr;
+}
+void waitForMemory() {
+  const uint32_t started = millis();
+  bool room;
+  while (!(room = roomForLink()) && millis() - started < 3000) vTaskDelay(pdMS_TO_TICKS(50));
+  if (!room || millis() - started >= 50)
+    Serial.printf("[HTTPS] Waited %lu ms for memory: %s.\n", millis() - started, room ? "enough" : "still too little");
+}
+
 // Sends one request and returns the HTTP code. While messages are open the connection stays
 // up, because a new one takes about nine seconds.
 int call(const char* name, const char* method, const String& path, size_t bodyLength = 0) {
   const bool reused = kept && kept->tls.connected() && millis() - lastUsed < kIdleLinkMs;
   if (kept && !reused) hangUp();
   for (bool again = reused;; again = false) {
-    if (!kept) kept = new Link;
+    if (!kept) {
+      waitForMemory();
+      kept = new Link;
+    }
     connected = true;
     HTTPClient& http = kept->http;
     if (!prepareHttp(http, kept->tls, path)) return -1;
