@@ -130,10 +130,36 @@ was set off by the Wi-Fi software asking for a buffer for incoming data; in 32 t
 - At startup it took 28 buffers of 2,308 bytes in 4 ms, about 65 KB, leaving 728 bytes.
 - The Arduino Wi-Fi setup allows 32 of these buffers, about 74 KB. That is about all the TV has
   free, and far more than the 15 to 26 KB left while a secure connection is open.
-- Lowering that limit is the likely fix. It is untested. Too low could slow or stop downloads.
+- Lowering that limit was the likely fix. The next run tested it.
 - Not known: what the incoming data is. It arrived about every 0.3 seconds, which suggests
   messages the router sends to every device. The 13 failed connections didn't happen again in
   this run, so the link to the bursts is likely but not proven.
+
+### Lower Wi-Fi limit, 2026-12-30
+
+`cyd_st7789_wifi_limit` allows 6 receive buffers (about 14 KB) instead of 32. That is the lowest
+number ESP-IDF 4.4 supports with this Wi-Fi setup, and the TV's log confirmed it was in use. One
+20-minute run on the Home TV, against the first 20 minutes and all of the 66-minute run:
+
+| | Limit 6, 20 min | Limit 32, first 20 min | Limit 32, 66 min |
+| --- | --- | --- | --- |
+| Lowest total memory | 1,784 bytes | 348 bytes | 248 bytes |
+| Minutes below 1 KB | 0 of 20 | 9 of 20 | 36 of 66 |
+| Minutes below 4 KB | 19 of 20 | 19 of 20 | 65 of 66 |
+| Photos shown | 57 (2.9 a minute) | 59 (3.0) | 206 (3.1) |
+| Longest photo gap | 47 s | 69 s | 69 s |
+| Failed connections | 0 | 13 | 13 |
+| **Photos that broke off partway** | **5 of 63** | 0 of 61 | 0 of 209 |
+| Restarts | 0 | 0 | 0 |
+
+**Not good enough: it helps memory but breaks downloads.** The TV keeps the old picture and tries
+again, so a viewer only sees a longer wait. Normal builds therefore keep the limit of 32.
+
+- Memory is still tight. The sum of area lows reached 308 bytes, so there may be dips too short
+  for the once-a-millisecond reading.
+- The likely reason for the broken downloads is that bursts fill the 6 buffers and photo data
+  is dropped. That is a guess; the log only shows that the data stopped or the connection closed.
+- Having no failed connections proves little. Those 13 came in one 50-second spell in 66 minutes.
 
 ## Notes
 
